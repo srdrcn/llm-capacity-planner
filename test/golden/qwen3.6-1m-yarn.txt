@@ -3,22 +3,22 @@ $ llm-capacity-planner Qwen/Qwen3.6-35B-A3B --tokens 1M
 Summary
   Recommendation: none reliable — the speed is not reliable here (beyond the model's maximum context (262,144 tokens):
       the engine needs a RoPE / YaRN override, speed not reliable). The estimate, not to plan on: 1 server with 2×
-      NVIDIA B200 SXM serves 10 users guaranteed, 20 likely, with requests of up to 1M tokens (≈ 790,000 words ≈ 1,600
+      NVIDIA B200 SXM serves 10 users guaranteed, 10 likely, with requests of up to 1M tokens (≈ 790,000 words ≈ 1,600
       pages; 512k on average).
   Warning: 1M tokens is more than the model's own maximum (256k): the engine needs a context extension (YaRN) to start,
       which the lab documents up to 1,010,000 tokens.
   Not enough: RTX PRO 6000 Server, L4, L40S and A100, even with 8 GPUs in one server; RTX A6000, RTX 6000 Ada, RTX PRO
       6000 WS, RTX PRO 6000 Max-Q and consumer cards, even with 4; GH200, even with 2.
-  Speed for each user: writing about 37 words per second (18 to 56; 49 tokens/s); with everyone busy the first words
-      appear after about 10.4 s, and a full 1M-token request alone is read in about 39.0 s (1 token ≈ 0.75 words).
+  Speed for each user: writing about 36 words per second (17 to 54; 48 tokens/s); with everyone busy the first words
+      appear after about 10.8 s, and a full 1M-token request alone is read in about 39.8 s (1 token ≈ 0.75 words).
   Confidence: memory high (±6.6%); writing speed low, not precise enough to decide (more than ±50%); reading time low,
       not precise enough to decide (more than ±50%); user count low, not precise enough to decide (more than ±50%). Do
       not plan on these user counts: the speed is not reliable here (see the recommendation above).
 
 Technical detail
 Qwen3.6-35B-A3B at 1M tokens, fp8 KV cache: serves users from 2× B200 SXM (1 model on 2). With 2× B200 SXM (1 model on
-2): 10 users guaranteed, 20 likely, at 49 tok/s (24 to 74, ±52%, not precise enough to decide) each; reading 1M tokens:
-39.0 s (16.9 to 61.1 s, ±57%).
+2): 10 users guaranteed, 10 likely, at 48 tok/s (23 to 72, ±52%, not precise enough to decide) each; reading 1M tokens:
+39.8 s (17.3 to 62.2 s, ±56%).
 Scenario "documents": each request brings 512k new tokens to read and generates 500; at least 20 tok/s per user. For a
 chat (the conversation stays in the cache) use --prompt-cache 80.
 Note: 1M tokens is beyond the model's own maximum (256k): the engine refuses it without a RoPE override (YaRN, e.g. vLLM
@@ -44,16 +44,16 @@ that layout serves.
   A100 40GB PCIe       too slow (10,12,8,4,5)  8 (4 stages of 2)  15.9 of 39.4                     0         0
   A100 40GB SXM4       too slow (10,8,4)       8 (1×8)            18.9 of 39.4                     0        10
   A100 80GB PCIe       too slow (10,12,8,4,5)  8 (4 stages of 2)  22.0 of 79.1                     0         0
-  A100 80GB SXM4       too slow (10,8,4,5)     8 (2 stages of 4)  22.6 of 79.3                     0        10
+  A100 80GB SXM4       too slow (10,8,4)       8 (1×8)            24.9 of 79.3                     0        10
   H100 PCIe 80GB       fits (13,12,4,5)        8 (4 stages of 2)  22.0 of 79.1                    10        20
-  H100 SXM5 80GB       fits (14,4)             4 (1×4)            33.3 of 79.1                    10        10
+  H100 SXM5 80GB       fits (13,4)             8 (1×8)            24.9 of 79.1                    10        20
   H100 NVL 94GB        fits (13,12,4,5)        8 (4 stages of 2)  22.0 of 93.1                    10        20
-  GH200 96GB           too slow (15,4,16)      2 (1×2)            50.1 of 95                       0         0
-  GH200 144GB          too slow (15,4,5)       2 (2 stages)       50.3 of 142.5                    0         0
-  H200 SXM 141GB       fits (17,4)             4 (1×4)            33.3 of 139.7                   10        10
-  H200 NVL 141GB       fits (18,19,4,5)        8 (2 stages of 4)  22.6 of 139.4                   10        20
-  B200 SXM             fits (20,4)             2 (1×2)            58.1 of 178.3                   10        20
-  B300 SXM             fits (20,4)             2 (1×2)            58.1 of 267.7                   10        20
+  GH200 96GB           too slow (14,4,15)      2 (1×2)            50.1 of 95                       0         0
+  GH200 144GB          too slow (14,4,5)       2 (2 stages)       50.3 of 142.5                    0         0
+  H200 SXM 141GB       fits (16,4)             4 (1×4)            33.3 of 139.7                   10        10
+  H200 NVL 141GB       fits (17,18,4,5)        8 (2 stages of 4)  22.6 of 139.4                   10        20
+  B200 SXM             fits (19,4)             2 (1×2)            58.1 of 178.3                   10        10
+  B300 SXM             fits (19,4)             2 (1×2)            58.1 of 267.7                   10        10
   guaranteed = holds even if the real speed is at the low end of the estimate; likely = at the central estimate.
   GPUs: "4 (1 model on 4)" or "4 (1×4)" = one copy of the model split across 4 GPUs that work together on every token
   (tensor parallel, TP); "8 (2 copies × 4)" or "8 (2×4)" = 2 independent copies, each on 4 GPUs and serving its own
@@ -85,13 +85,12 @@ that layout serves.
 (11) TP 4 over PCIe (no NVLink): all-reduces slower than over NVLink
 (12) NVLink connects only 2 of these cards: each TP 2 group stays on NVLink, the 4 pipeline stages talk over PCIe
 (13) with 2 GPUs the model fits, but nobody is guaranteed 20 tok/s of writing: 8 GPUs serve someone
-(14) with 2 GPUs the model fits, but nobody is guaranteed 20 tok/s of writing: 4 GPUs serve someone
-(15) nobody is guaranteed 20 tok/s of writing, even with 2 GPUs in one server
-(16) near saturation: reading prompts takes 86% of the GPU time, larger error
-(17) with 1 GPU the model fits, but nobody is guaranteed 20 tok/s of writing: 4 GPUs serve someone
-(18) with 1 GPU the model fits, but nobody is guaranteed 20 tok/s of writing: 8 GPUs serve someone
-(19) NVLink connects only 4 of these cards: each TP 4 group stays on NVLink, the 2 pipeline stages talk over PCIe
-(20) with 1 GPU the model fits, but nobody is guaranteed 20 tok/s of writing: 2 GPUs serve someone
+(14) nobody is guaranteed 20 tok/s of writing, even with 2 GPUs in one server
+(15) near saturation: reading prompts takes 86% of the GPU time, larger error
+(16) with 1 GPU the model fits, but nobody is guaranteed 20 tok/s of writing: 4 GPUs serve someone
+(17) with 1 GPU the model fits, but nobody is guaranteed 20 tok/s of writing: 8 GPUs serve someone
+(18) NVLink connects only 4 of these cards: each TP 4 group stays on NVLink, the 2 pipeline stages talk over PCIe
+(19) with 1 GPU the model fits, but nobody is guaranteed 20 tok/s of writing: 2 GPUs serve someone
 
 Memory per GPU with one request of 1M tokens (≈ 790,000 words ≈ 1,600 pages): the model's weights and its conversation
 memory (KV cache) are computed exactly, the engine's fixed costs are estimated. Margin = room left for more

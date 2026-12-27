@@ -22,6 +22,10 @@ const qwen3 = {
 };
 
 describe('factsFromHfConfig', () => {
+  it('experts a token uses, whatever the lab calls them', () => {
+    for (const key of ['num_experts_per_tok', 'moe_top_k', 'top_k_experts']) expect(factsFromHfConfig({ num_experts: 128, [key]: 8 }), key).toMatchObject({ expertCount: 128, expertUsedCount: 8 });
+  });
+
   it('maps a dense transformers config', () => {
     const f = factsFromHfConfig(qwen3, { name: 'Qwen/Qwen3-0.6B', parameterCount: 751632384, fileBytes: 1503300328 });
     expect(f).toMatchObject({

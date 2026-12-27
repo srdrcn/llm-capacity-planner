@@ -16,3 +16,6 @@ services:
         sync: false
       - key: PLAN_CONCURRENCY
         value: "2"
+      # The plan has 512 MB: a smaller heap keeps the whole process near 430 MB.
+      - key: NODE_OPTIONS
+        value: "--enable-source-maps --max-old-space-size=256"

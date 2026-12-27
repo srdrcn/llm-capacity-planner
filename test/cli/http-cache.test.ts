@@ -36,7 +36,7 @@ describe('cachedFetch', () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  const f = (over: { offline?: boolean; refresh?: boolean; maxAgeMs?: number; dir?: string } = {}) => cachedFetch(inner, { dir, now: () => now, ...over });
+  const f = (over: { offline?: boolean; refresh?: boolean; stale?: boolean; maxAgeMs?: number; dir?: string } = {}) => cachedFetch(inner, { dir, now: () => now, ...over });
 
   it('a miss asks the network and stores the answer; a hit does not ask again', async () => {
     const r1 = await f()('https://hub.test/a');
@@ -79,6 +79,15 @@ describe('cachedFetch', () => {
     answer = () => Promise.reject(new Error('rete giù'));
     expect(await (await f()('https://hub.test/a')).text()).toBe('uno');
     await expect(f()('https://hub.test/b')).rejects.toThrow('rete giù');
+  });
+
+  it('never an entry past its age when told so', async () => {
+    const strict = () => f({ stale: false, maxAgeMs: 1000 });
+    await strict()('https://hub.test/a');
+    answer = () => Promise.reject(new Error('down'));
+    expect(await (await strict()('https://hub.test/a')).text()).toBe('uno');
+    now += 1001;
+    await expect(strict()('https://hub.test/a')).rejects.toThrow('down');
   });
 
   it('offline: an entry of any age, or an error without one', async () => {

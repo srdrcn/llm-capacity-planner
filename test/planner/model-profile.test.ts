@@ -95,6 +95,22 @@ describe('modelProfile', () => {
     expect(modelProfile(tensors, shape0, { expertCount: 4 }, noKv).activeParams).toBe(192);
   });
 
+  it('MoE: fused experts without ".weight" in their name are parameters too, their scales are not', () => {
+    const tensors = [t('model.layers.0.mlp.experts.down_proj', 'BF16', [4, 16, 8]), t('model.layers.0.mlp.experts.down_proj_scale', 'BF16', [4, 1, 8])];
+    const p = modelProfile(tensors, shape0, { expertCount: 4, expertUsedCount: 1 }, noKv);
+    expect(p).toMatchObject({ totalParams: 512, activeParams: 128, routedExpertBytes: 1024 + 64 });
+  });
+
+  it('n-gram tables are looked up, not read whole nor multiplied, with tied embeddings too', () => {
+    const tensors = [
+      t('model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_0.weight', 'F8_E4M3', [1000, 8]),
+      t('layers.1.engram.embed.weight', 'F8_E4M3', [1000, 8]),
+      t('layers.1.engram.embed.scale', 'F8_E8M0', [1000, 1]),
+      t('layers.1.engram.wkv.weight', 'BF16', [8, 8]),
+    ];
+    for (const tiedEmbeddings of [false, true]) expect(modelProfile(tensors, { ...shape0, tiedEmbeddings }, {}, noKv)).toMatchObject({ totalParams: 16_064, activeParams: 64, denseBytes: 128 });
+  });
+
   it('attention per group: heads × (k + v), MLA dims, windows and sparse top-k', () => {
     const layout: KvLayout = {
       groups: [

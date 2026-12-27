@@ -34,6 +34,8 @@ export interface CacheOptions {
   offline?: boolean;
   /** Ask the network even for fresh entries (the cache is still the fallback when it fails). */
   refresh?: boolean;
+  /** Use an entry past its age when the network fails (default true). */
+  stale?: boolean;
   /** Every answer's body size and where it came from (to say how much was read). */
   onRead?: (bytes: number, from: 'network' | 'cache') => void;
 }
@@ -66,7 +68,7 @@ export function cachedFetch(inner: typeof fetch, opts: CacheOptions): typeof fet
     try {
       res = await inner(input, init);
     } catch (e) {
-      if (cached) return replay(cached);
+      if (cached && opts.stale !== false) return replay(cached);
       throw e;
     }
     if (res.status !== 200 && res.status !== 206) return res;

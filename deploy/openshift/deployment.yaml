@@ -41,7 +41,7 @@ spec:
             capabilities: { drop: [ALL] }
             seccompProfile: { type: RuntimeDefault }
           volumeMounts:
-            # Hugging Face answers (configs, safetensors headers): a few MB per model.
+            # Model files read (configs, safetensors headers): a few MB per model.
             - name: cache
               mountPath: /cache
       volumes:

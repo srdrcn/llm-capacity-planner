@@ -133,7 +133,7 @@ export function factsFromHfConfig(raw: unknown, opts: HfConfigFactsOptions = {})
   set('blockCount', layers);
   set('contextLength', num(c.max_position_embeddings) ?? num(c.n_positions) ?? num(c.seq_length));
   set('expertCount', num(c.num_experts) ?? num(c.num_local_experts) ?? num(c.n_routed_experts) ?? num(c.moe_num_experts));
-  set('expertUsedCount', num(c.num_experts_per_tok) ?? num(c.moe_top_k));
+  set('expertUsedCount', num(c.num_experts_per_tok) ?? num(c.moe_top_k) ?? num(c.top_k_experts));
   set('vocabSize', num(c.vocab_size));
   set('feedForwardLength', num(c.intermediate_size));
   set('expertFeedForwardLength', num(c.moe_intermediate_size) ?? num(c.expert_intermediate_size));

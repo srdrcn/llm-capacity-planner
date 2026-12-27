@@ -114,11 +114,14 @@ export function sourceUrl(s: CompatSource): string {
   return `https://github.com/${s.repo}/${s.kind === 'pr' ? 'pull' : 'issues'}/${s.number}`;
 }
 
-/** The generation of a GPU: hardware.json id, compute capability or architecture id; null when unknown. */
+/**
+ * The generation of a GPU: hardware.json id, compute capability or architecture id; null when unknown. A card read
+ * live (src/web/cards.ts) carries its compute capability in its id ("l40s@8.9").
+ */
 export function archOf(gpu: string, data: CompatFile = compatData()): CompatArch | null {
   const byId = data.architectures.find((a) => a.id === gpu);
   if (byId) return byId.id;
-  const cc = /^\d+\.\d+$/.test(gpu) ? gpu : hardwareJson.gpus.find((g) => g.id === gpu)?.computeCapability;
+  const cc = /(?:^|@)(\d+\.\d+)$/.exec(gpu)?.[1] ?? hardwareJson.gpus.find((g) => g.id === gpu)?.computeCapability;
   if (cc === undefined) return null;
   return data.architectures.find((a) => a.computeCapabilities.includes(cc))?.id ?? null;
 }
@@ -130,6 +133,16 @@ const COARSE: Record<string, string[]> = {
   mxfp4: ['mxfp4'],
   int4: ['w4a16-int4', 'gptq-int4', 'awq-int4'],
 };
+/**
+ * The matrix's name of a checkpoint read under another account ("openai-mirror/gpt-oss-120b" is
+ * "openai/gpt-oss-120b"): the entry of the same model name; the name itself when the matrix has none.
+ */
+export function matrixRepo(repo: string, data: CompatFile = compatData()): string {
+  const name = (r: string) => r.slice(r.lastIndexOf('/') + 1).toLowerCase();
+  const repos = data.models.flatMap((m) => m.variants.map((v) => v.repo));
+  return repos.find((r) => r.toLowerCase() === repo.toLowerCase()) ?? repos.find((r) => name(r) === name(repo)) ?? repo;
+}
+
 /** The checkpoint to evaluate: by repo, by exact label, by coarse label (catalog order: official first), or the model's own. */
 function pickVariant(model: CompatModel, repo?: string, format?: string) {
   if (repo) return model.variants.find((v) => v.repo.toLowerCase() === repo.toLowerCase());

@@ -7,7 +7,7 @@ WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-RUN OUT_DIR=/app node scripts/build-server.mjs --repack
+RUN OUT_DIR=/app node scripts/build-server.mjs
 
 FROM registry.access.redhat.com/ubi9/nodejs-22-minimal:latest
 WORKDIR /app

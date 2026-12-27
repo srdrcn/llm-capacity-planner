@@ -3,9 +3,11 @@ kind: ConfigMap
 metadata:
   name: gpu-sizing
 data:
-  # Outbound proxy to huggingface.co (delete both lines without one).
+  # Outbound proxy to the public sources (hosts in FORK.md, section 1). Delete both lines without one.
   HTTPS_PROXY: http://proxy.example:3128
   NO_PROXY: .cluster.local,.svc,localhost,127.0.0.1
   # An internal Hugging Face mirror instead (Artifactory / Nexus remote repository):
   # HF_ENDPOINT: https://artifactory.example/artifactory/api/huggingfaceml/huggingface
+  # Where models are read, in order. "huggingface" alone never asks ModelScope.
+  # MODEL_SOURCES: modelscope,huggingface
   PLAN_CONCURRENCY: "4"

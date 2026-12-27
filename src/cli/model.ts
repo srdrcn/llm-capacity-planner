@@ -26,6 +26,9 @@ export interface RemoteModel {
   precision?: string;
 }
 
+/** Weight files whose header is read at once (a header is a few KB; the wait is the round trip). */
+const HEADER_READS = 32;
+
 /** Runs `fn` over `items`, at most `limit` at a time, keeping the order. */
 export async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array<R>(items.length);
@@ -56,9 +59,8 @@ export async function loadedWeightFiles(hub: HubClient, repo: string, revision: 
 /** Reads a model's config and the headers of its weight files. */
 export async function readRemoteModel(hub: HubClient, repo: string, revision: string, variant: SafetensorsVariant<HubFile>): Promise<RemoteModel> {
   const dir = variant.dir;
-  const config = await hub.json(repo, dir ? `${dir}/config.json` : 'config.json', revision);
-  const files = await loadedWeightFiles(hub, repo, revision, variant);
-  const headers = await mapLimit(files, 8, (f) => hub.safetensorsHeader(repo, f.path, revision));
+  const [config, files] = await Promise.all([hub.json(repo, dir ? `${dir}/config.json` : 'config.json', revision), loadedWeightFiles(hub, repo, revision, variant)]);
+  const headers = await mapLimit(files, HEADER_READS, (f) => hub.safetensorsHeader(repo, f.path, revision));
   const tensors = headers.flatMap((h) => tensorsFromHeader(h.header));
   const fileBytes = files.reduce((a, f) => a + f.sizeBytes, 0);
   const precision = precisionFromConfig(config) ?? factsFromHfConfig(config).quant;

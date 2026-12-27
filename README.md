@@ -15,9 +15,9 @@ It is a VRAM and throughput calculator, not a benchmark. No GPU, no engine, noth
 > **This fork** ([srdrcn/llm-capacity-planner](https://github.com/srdrcn/llm-capacity-planner)) adds a web service with a
 > browser page, keeps its data current on its own, and deploys to OpenShift. Details in [FORK.md](FORK.md).
 >
-> - **Web service** (`npm run serve`): type a Hugging Face model id and get, for every NVIDIA card, the memory per GPU
->   (weights, KV cache, fixed costs), the smallest TP / PP layout that fits and, for a number of concurrent requests,
->   the copies, GPUs and servers they take. Memory only: the speed figures stay in the command line.
+> - **Web service** (`npm run serve`, page in Turkish): say what it is for, how many people use it and which model; get
+>   which card to buy, how many, what they cost and why. Models, cards, prices and speed measurements are read from
+>   public sources while it runs; it holds no built-in list of them.
 > - **Compatibility matrix on the latest engines**: a weekly job moves it to each new vLLM / SGLang release when every
 >   cited line of engine code is still there, and otherwise opens a draft pull request listing what to verify.
 > - **GPU catalog checked against [Epoch AI](https://epoch.ai/data/machine-learning-hardware)**: a daily job reports new

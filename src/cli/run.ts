@@ -16,7 +16,7 @@ import type { PlanOptions, PlanRow } from '../planner/plan';
 import { planOverview } from './overview';
 import { documentedMaxTokens } from './compat';
 import { shortGpuName } from './figures';
-import { cachedFetch, defaultCacheDir } from './http-cache';
+import { cachedFetch, defaultCacheDir, type CacheOptions } from './http-cache';
 import { checkContext, parseArgs, USAGE, type PlanArgs } from './args';
 import { asciiOnly, renderCsv, renderJson, renderMarkdown, renderText, type Answer, type RenderModel } from './render';
 import { readRemoteModel } from './model';
@@ -88,6 +88,10 @@ export interface PlanDeps {
   /** https://huggingface.co (tests: a fake hub). */
   baseUrl: string;
   cacheDir?: string;
+  /** How long answers are kept, and whether an older one replaces a network that fails (http-cache.ts). */
+  cachePolicy?: Pick<CacheOptions, 'maxAgeMs' | 'stale'>;
+  /** The model's name in the compatibility matrix, when it is read under another account (default: the repo asked). */
+  knownAs?: string;
   isTTY: boolean;
   columns?: number;
   platform: NodeJS.Platform;
@@ -146,6 +150,7 @@ export async function runPlan(argv: readonly string[], deps: PlanDeps): Promise<
   // What was read, to say it (the weights never are).
   const read = { network: 0, cache: 0 };
   const fetchFn = cachedFetch(deps.fetch, {
+    ...deps.cachePolicy,
     dir: deps.cacheDir ?? defaultCacheDir(deps.env, deps.platform),
     offline: a.offline,
     refresh: a.refresh,
@@ -198,7 +203,8 @@ export async function runPlan(argv: readonly string[], deps: PlanDeps): Promise<
     }
     const remote = await readRemoteModel(hub, repo, a.revision, variant);
     // With the repo, the compatibility matrix is read for this exact checkpoint, not another model of the same class.
-    const model = plannerModel(remote.config, remote.facts, remote.shape, remote.tensors, repo);
+    const knownAs = deps.knownAs ?? repo;
+    const model = plannerModel(remote.config, remote.facts, remote.shape, remote.tensors, knownAs);
     const maxContext = a.tokens ?? remote.facts.contextLength ?? 8192;
     if (a.tokens === undefined) checkContext(maxContext, a);
     const workload: Workload = {
@@ -242,7 +248,7 @@ export async function runPlan(argv: readonly string[], deps: PlanDeps): Promise<
     }
     const localApart = localCard && !gpus.some((g) => g.id === localCard.id) ? localCard : undefined;
     // The same overview as the ready-made reports (overview.ts).
-    const { rows, cards, general, fig, compatChecked } = planOverview({ model, repo, opts, gpus, counts, ...(users ? { users } : {}), ...(localApart ? { apart: localApart } : {}), ...(localCard ? { localId: localCard.id } : {}) });
+    const { rows, cards, general, fig, compatChecked } = planOverview({ model, repo: knownAs, opts, gpus, counts, ...(users ? { users } : {}), ...(localApart ? { apart: localApart } : {}), ...(localCard ? { localId: localCard.id } : {}) });
     const choice = (c: NonNullable<typeof general.fit>) => ({
       figures: fig(c.row),
       ...(c.alternative ? { alternative: fig(c.alternative) } : {}),
@@ -268,7 +274,7 @@ export async function runPlan(argv: readonly string[], deps: PlanDeps): Promise<
     if (a.details || picked) answer.details = { figures: picked ? (cards[0] as (typeof cards)[number]).line.figures : fig(detailed), row: detailed };
     // What the answer covers: the cards and the GPU count asked for.
     const selection = picked || a.count !== undefined ? { cards: picked ? gpus.map((g) => shortGpuName(g.name)) : [], ...(a.count !== undefined ? { count: a.count } : {}) } : undefined;
-    const documented = documentedMaxTokens(repo);
+    const documented = documentedMaxTokens(knownAs);
     const render: RenderModel = {
       ...(selection ? { selection } : {}),
       ...(documented !== undefined ? { documentedMaxContext: documented } : {}),

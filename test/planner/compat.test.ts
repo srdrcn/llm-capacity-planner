@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CompatFile, CompatRule } from '../../src/contract/compat';
-import { archOf, checkCompat, compatData, compatRow, PIPELINE_FEATURE, sourceUrl } from '../../src/planner/compat';
+import { archOf, checkCompat, compatData, compatRow, matrixRepo, PIPELINE_FEATURE, sourceUrl } from '../../src/planner/compat';
 
 const real = compatData();
 
@@ -51,6 +51,20 @@ describe('archOf', () => {
     expect(archOf('12.1')).toBeNull();
     expect(archOf('sm75')).toBeNull();
     expect(archOf('nonexistent')).toBeNull();
+  });
+
+  it('reads the generation off the id of a card read live', () => {
+    expect(archOf('l40s@8.9')).toBe('sm89');
+    expect(archOf('b300@10.0')).toBe('sm100');
+    expect(archOf('dgx-spark@12.1')).toBeNull();
+  });
+});
+
+describe('matrixRepo', () => {
+  it('finds a checkpoint read under another account, by its exact name', () => {
+    expect(matrixRepo('openai/gpt-oss-120b')).toBe('openai/gpt-oss-120b');
+    expect(matrixRepo('openai-mirror/GPT-OSS-120b')).toBe('openai/gpt-oss-120b');
+    expect(matrixRepo('someone/gpt-oss-120b-finetune')).toBe('someone/gpt-oss-120b-finetune');
   });
 });
 

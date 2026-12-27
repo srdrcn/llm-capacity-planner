@@ -1,38 +1,68 @@
 # Fork: GPU sizing web service and automatic data updates
 
 This fork of [nemmusu/llm-capacity-planner](https://github.com/nemmusu/llm-capacity-planner) adds three things.
-The planning engine (weights, KV cache, compatibility matrix) is unchanged.
+The planning engine is the same, with three fixes to how mixture-of-experts models are read (Gemma 4's experts per token,
+fused experts without `.weight` in their name, n-gram tables counted as read whole for every token).
 
 ## 1. Web service (`src/server.ts`, `src/web/`)
 
-Memory-only sizing for any Hugging Face model id: weights, KV cache and fixed costs per GPU. For every card it gives the
-smallest layout (TP / PP) the model fits; given a number of concurrent requests, it adds how many copies of the
-model, GPUs and servers they take. Speed, time to first token and user counts are deliberately not shown; they stay in
-the CLI's output.
+A page in Turkish that asks three things (what for, how many people, which model) and answers with the card to buy, how
+many, the price and the reasons, the worst case and the assumptions to change.
 
 ```bash
 npm ci
 npm run serve                  # http://localhost:8080
 ```
 
+### Where its data comes from
+
+Nothing below is stored in the program. A source that does not answer is said as such on the page (HTTP 503), never
+replaced by old built-in values.
+
+| What | Read from | Kept in memory |
+| --- | --- | --- |
+| Models: configuration, tensor sizes, search, proposals | ModelScope, then Hugging Face (`MODEL_SOURCES`) | proposals 6 h |
+| Cards and list prices | the `@huggingface/tasks` package on public npm mirrors (jsDelivr, unpkg), Epoch AI | 24 h |
+| Speed measurements | [Spheron](https://www.spheron.network/tools/llm-benchmarks/); checked on [InferenceX](https://inferencex.semianalysis.com/) | 24 h |
+| Latest vLLM release | PyPI | 24 h |
+
+**Speed.** The speed model's efficiencies are fitted again on Spheron's runs at the start and once a day. They are used
+only when they predict models left out of the fit better than the shipped values and, when InferenceX can be read, its
+runs too (never learned from). Otherwise the shipped values stay. The error found this way is the range of the worst case.
+
+**Still written by hand**, and to be reviewed from time to time:
+
+- `data/compat.json`, which model runs on which card with vLLM: rules read from the engine's code at one release. The page
+  warns when a model has no rule.
+- `CROSS_CHECK` in `src/web/speed.ts`: the three InferenceX benchmarks whose exact checkpoint is known. Without them only
+  the cross-check is lost.
+- What people do (`src/web/advice.ts`): requests an hour, prompt and answer lengths for each purpose. All can be changed
+  on the page.
+
+n-gram tables (Qwen4, DeepSeek V4.1) are counted in GPU memory; vLLM can keep them in the server's RAM, so memory is on
+the safe side for these models.
+
+### API
+
 | Endpoint | |
 | --- | --- |
 | `GET /` | the page |
-| `POST /api/plan` | `{"model":"Qwen/Qwen3-32B","tokens":"128k","typicalTokens":"32k","concurrent":64,"engine":"vllm","cache":"fp8"}` |
-| `GET /api/gpus` | the GPU catalog |
-| `GET /api/meta` | engine versions, catalog dates, built-in models |
+| `POST /api/advise` | `{"model":"Qwen/Qwen3-32B","people":200,"purpose":"chat"}`: what to buy and why |
+| `POST /api/plan` | `{"model":"Qwen/Qwen3-32B","tokens":"128k","typicalTokens":"32k","concurrent":64,"engine":"vllm","cache":"fp8"}`: memory only, every card |
+| `GET /api/models`, `GET /api/models?q=` | the models proposed now; search |
+| `GET /api/gpus` | the cards read, with prices |
+| `GET /api/status` | the sources, when they were read, how the speed values did on the checks |
 | `GET /healthz` | probe |
 
-`POST /api/plan` also takes `variant` (folder of a quantized checkpoint in the repo), `textOnly` (leave the vision
-encoder out) and `refresh` (read the model from Hugging Face again). Errors come back as `{"error": "..."}`: 400 for
-a bad request, 404 for an unknown model, 422 for a model the planner cannot read, 502 when Hugging Face is unreachable.
+Errors come back as `{"error": "..."}`: 400 for a bad request, 404 for an unknown model, 422 for a gated model or one the
+planner cannot read, 503 when a source does not answer.
 
-Environment: `PORT`, `HF_TOKEN` (gated models), `HTTPS_PROXY` / `NO_PROXY`, `HF_ENDPOINT` (an internal mirror such
-as Artifactory or Nexus), `XDG_CACHE_HOME` (disk cache of Hugging Face answers), `PLAN_CONCURRENCY` (plans at once,
-default 4).
+Environment: `PORT`, `MODEL_SOURCES` (`modelscope,huggingface` by default; `huggingface` alone never asks ModelScope),
+`HF_TOKEN` (gated models; sent to Hugging Face only), `HTTPS_PROXY` / `NO_PROXY`, `HF_ENDPOINT` (an internal mirror such as
+Artifactory or Nexus), `XDG_CACHE_HOME` (disk cache of the model files read), `PLAN_CONCURRENCY` (plans at once, default 4).
 
-"Requests/copy" is how many requests of the typical length (`typicalTokens`, half the context by default) fit in the
-KV cache at once, with an 85 % safety margin. For the worst case, set `typicalTokens` equal to `tokens`.
+Hosts to open in a firewall: `www.modelscope.cn`, `huggingface.co`, `cdn.jsdelivr.net`, `unpkg.com`, `epoch.ai`,
+`www.spheron.network`, `inferencex.semianalysis.com`, `pypi.org`.
 
 ## 2. Automatic data updates (`scripts/sync/`, `.github/workflows/sync-*.yml`)
 
@@ -79,7 +109,6 @@ oc start-build gpu-sizing --follow
 oc get route gpu-sizing
 ```
 
-The image is based on UBI9 Node.js 22 and runs as any UID (restricted SCC). It carries the configs and safetensors
-headers of 91 models, which are planned without the network; any other model is read live from Hugging Face. The
-BuildConfig builds from this repository: with its webhook set up, a merged pull request rebuilds the image and the
+The image is based on UBI9 Node.js 22 and runs as any UID (restricted SCC). It holds no model or card data: the
+hosts of section 1 must be reachable. The BuildConfig builds from this repository: with its webhook set up, a merged pull request rebuilds the image and the
 Deployment rolls out the new one.

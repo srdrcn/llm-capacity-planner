@@ -13,10 +13,10 @@ export interface ModelProfile {
   /** Routed experts per MoE layer and how many a token uses (0 for dense models). */
   experts: number;
   expertsPerToken: number;
-  /** Bytes of the routed experts (all layers, all GPUs together) and of everything else a decode step reads (not the input embedding table). */
+  /** Bytes of the routed experts (all layers, all GPUs together) and of everything else a decode step reads (not the input embedding or n-gram tables). */
   routedExpertBytes: number;
   denseBytes: number;
-  /** Parameters a token multiplies through (routed experts: only its top-k; no embedding lookup, no vision). */
+  /** Parameters a token multiplies through (routed experts: only its top-k; no embedding or n-gram lookup, no vision). */
   activeParams: number;
   /** Of activeParams: the LM head (vocabulary × hidden), multiplied only for the tokens sampled, not for every prompt token. */
   headParams: number;
@@ -32,6 +32,10 @@ export interface ModelProfile {
 
 const EXPERT_RE = /\.experts\.(\d+\.)?/;
 const SHARED_RE = /shared_expert/;
+/** The input embedding: a decode step looks one row per token up. */
+const EMBED_RE = /embed_tokens|wte|word_embeddings|tok_embeddings/;
+/** n-gram tables (DeepSeek V4.1 Engram, Qwen PLE): tens of GB of which a token looks a few rows up. */
+const NGRAM_RE = /\.ngram_embedding\.|\.engram\.embed\./;
 
 /**
  * Parameters a weight tensor holds: packed 4-bit formats store two values per byte (NVFP4 / MXFP4 U8
@@ -58,25 +62,26 @@ export function modelProfile(tensors: readonly TensorInfo[], shape: LoadShape, f
     const role = tensorRole(t.name, shape);
     if (role === 'mtp' || role === 'vision') continue;
     const bytes = tensorBytes(t) ?? 0;
-    // Scales and zero points are bytes to read, not parameters.
-    const isWeight = /(weight|weight_packed|qweight|blocks)$/.test(t.name) && !/scale|zero/.test(t.name);
-    const params = isWeight ? tensorParams(t) : 0;
-    totalParams += params;
     // Routed experts: per-expert tensors (".experts.7.") or fused ones whose first dimension is the expert count.
     const fused = facts.expertCount !== undefined && t.shape.length === 3 && t.shape[0] === facts.expertCount;
+    // Scales and zero points are bytes to read, not parameters. Fused experts may have no ".weight" in their name
+    // ("mlp.experts.down_proj").
+    const isWeight = (fused || /(weight|weight_packed|qweight|blocks)$/.test(t.name)) && !/scale|zero/.test(t.name);
+    const params = isWeight ? tensorParams(t) : 0;
+    totalParams += params;
     const routed = (EXPERT_RE.test(t.name) || fused) && !SHARED_RE.test(t.name);
     if (routed) {
       routedExpertBytes += bytes;
       routedParams += params;
     } else {
-      // A decode step reads one row of the input embedding per token, not the table (a tied one is read
-      // whole, as the LM head).
-      if (!(/embed_tokens|wte|word_embeddings|tok_embeddings/.test(t.name) && !shape.tiedEmbeddings)) denseBytes += bytes;
-      // The input embedding is a lookup, not a matmul (a tied one is still multiplied as the LM head).
-      const embed = /embed_tokens|wte|word_embeddings|tok_embeddings/.test(t.name);
+      const embed = EMBED_RE.test(t.name);
       if (embed) embedParams += params;
+      // A lookup table is neither read whole by a decode step nor multiplied (a tied input embedding is both, as the
+      // LM head).
+      if (NGRAM_RE.test(t.name) || (embed && !shape.tiedEmbeddings)) continue;
+      denseBytes += bytes;
       if (/(^|\.)(lm_head|embed_out)\.weight$|^output\.weight$/.test(t.name)) headParams += params;
-      if (!(embed && !shape.tiedEmbeddings)) activeParams += params;
+      activeParams += params;
     }
   }
   if (shape.tiedEmbeddings) headParams = embedParams;
