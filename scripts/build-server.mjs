@@ -4,9 +4,10 @@
 //   npm run serve                 -> build, then start it (PORT, default 8080)
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { define, root } from './cli-name.mjs';
+import { pageHtml } from './page.mjs';
 
 const outdir = process.env.OUT_DIR ? path.resolve(process.env.OUT_DIR) : path.join(root, 'out', 'server');
 mkdirSync(outdir, { recursive: true });
@@ -20,16 +21,10 @@ const withoutReports = {
     b.onLoad({ filter: /[\\/]data[\\/]report\.json$/ }, () => ({ contents: '{}', loader: 'json' }));
   },
 };
-/** The page as one file: its script (src/page) and its styles are written into src/web/index.html. */
 const onePage = {
   name: 'one-page',
   setup: (b) => {
-    b.onLoad({ filter: /[\\/]web[\\/]index\.html$/ }, async ({ path: file }) => {
-      const at = (...p) => path.join(root, 'src', 'page', 'ui', ...p);
-      const { outputFiles } = await build({ entryPoints: { page: at('main.ts'), style: at('page.css') }, outdir: outdir, write: false, bundle: true, minify: true, format: 'iife', target: ['es2023', 'chrome111', 'firefox115', 'safari16.4'], charset: 'utf8', legalComments: 'none', logLevel: 'warning' });
-      const text = (end) => outputFiles.find((f) => f.path.endsWith(end)).text.trim();
-      return { contents: readFileSync(file, 'utf8').replace('/* page.css */', () => text('.css')).replace('/* page.js */', () => text('.js')), loader: 'text' };
-    });
+    b.onLoad({ filter: /[\\/]web[\\/]index\.html$/ }, async () => ({ contents: await pageHtml(), loader: 'text' }));
   },
 };
 await build({

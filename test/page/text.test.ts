@@ -77,7 +77,7 @@ describe('numbers as people read them', () => {
     expect([num(1234.56), num(1234.56, 1), rough(3.14), rough(48.6), rough(1069), rough(12_345), percent(0.296), words(300)]).toEqual(['1.235', '1.234,6', '3,1', '49', '1.100', '12.000', '%30', '150']);
     expect([usd(1.234), usd(8.5), usd(26_199.7), usd(1817.7), usd(472_000)]).toEqual(['1,23 $', '8,5 $', '26.200 $', '1.820 $', '472.000 $']);
     expect([gb(7.24e9), gb(756.2e9), fast(96, 'chat'), fast(96, 'code'), kilowatts({ powerW: 600 }, 3)]).toEqual(['7,2 GB', '756 GB', '48 kelime', '96 token', '1,8 kW']);
-    expect([range(330, 512), range(1000, 1020)]).toEqual(['330 – 510', '1.000']);
+    expect([range(330, 512), range(1000, 1020), range(0, 512)]).toEqual(['330 – 510', '1.000', 'en çok 510']);
   });
 
   it('times and names', () => {

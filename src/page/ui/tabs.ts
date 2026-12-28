@@ -197,8 +197,7 @@ const models: Tab = {
       if (typeof a === 'string') return h('tr', attrs, name, h('td', { colspan: 4 }, h('small', {}, PROBLEM[a].title)));
       const { card: _, cards: __, ...rest } = app.state;
       const v = viewOf({ ...rest, model: id, mode: 'advise' }, a, app.rate(a));
-      const here = a.cards.find((c) => c.id === shown.card.id) as CardAnswer;
-      const mine = viewOf({ ...rest, model: id, mode: 'own', card: here.id, cards: shown.cards }, a, app.rate(a)).shown as Shown;
+      const mine = viewOf({ ...rest, model: id, mode: 'own', card: shown.card.id, cards: shown.cards }, a, app.rate(a)).shown as Shown;
       const best = v.shown;
       return h(
         'tr',
@@ -255,6 +254,13 @@ const own: Tab = {
     }
     panel.dataset.built = 'verim';
     const found = h('div', { role: 'status' });
+    const choose = async (e: Event) => {
+      const input = e.target as HTMLInputElement;
+      const text = await input.files?.[0]?.text();
+      // Forgotten once it is read: the same file, corrected, can then be chosen again.
+      input.value = '';
+      if (text !== undefined) read(text);
+    };
     const read = (text: string) => {
       const u = usageOf(text);
       if (typeof u === 'string') return show(found, h('p', { class: 'found-box' }, NO_USAGE[u]));
@@ -304,7 +310,7 @@ const own: Tab = {
       h('p', {}, 'Hesabı en çok sizin kendi verileriniz keskinleştirir. Dosyalar yalnızca tarayıcınızda okunur, hiçbir yere gönderilmez.'),
       h('h3', {}, '1. Kullanım kaydınız varsa'),
       h('p', {}, 'Şimdi kullandığınız yapay zekâ hizmetinin ya da ağ geçidinin (LiteLLM, OpenAI, Anthropic, Langfuse…) kullanım dökümünü seçin: CSV, JSON ya da JSONL. Kim, ne zaman, kaç token yeter; mesajların içeriği gerekmez. Saatlik ya da günlük toplamlar da olur, istek sayısını da veriyorlarsa.'),
-      h('p', {}, h('label', { class: 'chip pick' }, 'Dosya seç', h('input', { type: 'file', accept: '.csv,.json,.jsonl,.txt,.tsv', 'aria-label': 'Kullanım kaydı dosyası', onchange: (e: Event) => void (e.target as HTMLInputElement).files?.[0]?.text().then(read) }))),
+      h('p', {}, h('label', { class: 'chip pick' }, 'Dosya seç', h('input', { type: 'file', accept: '.csv,.json,.jsonl,.txt,.tsv', 'aria-label': 'Kullanım kaydı dosyası', onchange: choose }))),
       found,
       h('h3', {}, '2. Kartı bir saatliğine deneyebiliyorsanız'),
       h('p', {}, 'Almadan önce aynı kartı kiralayıp vLLM’in kendi hız testini çalıştırın. Önce ilk satırı, sunucu açılınca başka bir pencerede ikinciyi çalıştırın; yazdığı tabloyu aşağıya yapıştırın. Hesap bundan sonra sizin sunucunuzun gerçek hızıyla yapılır.'),
@@ -327,7 +333,7 @@ const technical: Tab = {
     const way = shown?.service.fleet.way;
     const facts: [string, Child][] = [
       ['Model', [link(model.id, model.page), ` · ${modelLine(model)}. Bir kelime bunun ${rough(model.activeB)} milyar parametresinden geçer.`]],
-      ['Dosyaları', `${num(model.filesGB, 1)} GB, ${FORMAT[model.format] ?? model.format}${model.maxTokens ? `; en çok ${num(model.maxTokens)} token okur` : ''}.${model.asked === model.id ? '' : ` ${model.asked} yerine yayıncısının bu sürümü alındı.`}`],
+      ['Dosyaları', `${num(model.filesGB, 1)} GB, ${FORMAT[model.format] ?? model.format}${model.maxTokens ? `; en çok ${num(model.maxTokens)} token okur` : ''}.${model.asked === model.id ? '' : nameOf(model.asked).toLowerCase() === nameOf(model.id).toLowerCase() ? ` Seçtiğiniz ${model.asked}, bu sitede ${model.id} adıyla duruyor.` : ` ${model.asked} yerine yayıncısının bu sürümü alındı.`}`],
       ...(model.listed ? ([['Çalıştıran yazılım', `vLLM ${model.listed.version}; ${model.listed.known ? 'kendi listesine göre bu model türünü çalıştırıyor' : 'kendi listesinde bu model türü yok'}.${model.compatChecked ? '' : ' Bu tür çok yeni olduğu için karta özel kuralları henüz doğrulanmadı.'}`]] as [string, Child][]) : []),
       ...(shown && way
         ? ([

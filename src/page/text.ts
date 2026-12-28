@@ -154,8 +154,9 @@ const ENOUGH: Record<Verdict, (people: number) => string> = {
   short: (p) => `${num(p)} kişiye yetmez.`,
 };
 
-/** "330 – 510", or one number when both say the same. */
+/** "330 – 510"; one number when both say the same, and only the most when the least is nobody. */
 export function range(least: number, most: number): string {
+  if (least < 1) return `en çok ${rough(most)}`;
   const [a, b] = [rough(least), rough(most)];
   return a === b ? a : `${a} – ${b}`;
 }
@@ -177,9 +178,8 @@ export function tilesOf(s: State, v: View, shown: Shown & { service: Service }):
   const slower = percent(v.slower - 1);
   const reach: Tile = {
     label: 'Kaç kişiye yeter',
-    ...(fleet.sure < 1
-      ? { value: `en çok ${rough(fleet.likely)}`, text: `Hesap tutarsa. Sunucu ${slower} yavaş çıkarsa istenen hız hiç tutmuyor.` }
-      : { value: range(fleet.sure, fleet.likely), text: s.pace ? 'Alt sayı, kendi ölçümünüze küçük bir pay bırakır.' : `Alt sayı, sunucu hesaptan ${slower} yavaş çıksa bile yeter.` }),
+    value: range(fleet.sure, fleet.likely),
+    text: fleet.sure < 1 ? `Hesap tutarsa. Sunucu ${slower} yavaş çıkarsa istenen hız hiç tutmuyor.` : s.pace ? 'Alt sayı, kendi ölçümünüze küçük bir pay bırakır.' : `Alt sayı, sunucu hesaptan ${slower} yavaş çıksa bile yeter.`,
   };
   const last = s.mode === 'own' ? powerTile(shown) : costTile(s, shown);
   const speed = 'Yoğun anda hız';
