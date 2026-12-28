@@ -105,9 +105,10 @@ describe('modelAnswer', () => {
     const glm = await answered('zai-org/GLM-5.3', deps(catalog(), { cards: [cardNamed('H100'), cardNamed('B300')] }));
     expect(on(glm, 'H100')).toMatchObject({ ways: [], blocked: 'memory' });
     expect(on(glm, 'B300').ways.length).toBeGreaterThan(0);
-    const flash = await answered('deepseek-ai/DeepSeek-V4.1-Flash', deps(catalog(), { cards: [cardNamed('RTX PRO 6000')] }));
-    expect(on(flash, 'RTX PRO 6000')).toMatchObject({ ways: [], blocked: 'engine', partial: true });
-    expect(on(flash, 'RTX PRO 6000').notes[0]).toMatch(/\w/);
+    const flash = await answered('deepseek-ai/DeepSeek-V4.1-Flash', deps(catalog(), { cards: [cardNamed('L40S'), cardNamed('B200')] }));
+    expect(on(flash, 'L40S')).toMatchObject({ ways: [], blocked: 'engine', partial: true });
+    expect(on(flash, 'L40S').notes[0]).toMatch(/\w/);
+    expect(on(flash, 'B200').ways.length).toBeGreaterThan(0);
     // Its word tables wait in the server's memory.
     expect(flash.model.hostGB).toBeGreaterThan(50);
   });

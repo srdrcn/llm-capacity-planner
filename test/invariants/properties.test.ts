@@ -349,11 +349,11 @@ describe('the built-in models', () => {
 
   // When every layout fits in memory but the engine does not start, the headline says so, not "does not fit".
   it('the headline never says "does not fit" when the memory fits and only the engine refuses', async () => {
-    const r = await runCli(['deepseek-ai/DeepSeek-V4.1-Flash', '--tokens', '32k', '--gpu', 'rtx-pro-6000-blackwell-server-96gb', '--count', '8', '--json', 'd.json'], cache.dir);
+    const r = await runCli(['microsoft/Phi-4-reasoning-vision-15B', '--tokens', '32k', '--gpu', 'rtx-4090', '--json', 'd.json'], cache.dir);
     expect(r.code).toBe(0);
     const json = JSON.parse(r.written['d.json'] as string) as JsonAnswer;
-    // The premise: nothing starts, yet the memory fits on every card. The Server edition: 8 per server (the workstation
-    // editions hold 4 per machine, where the model does not fit).
+    // The premise: nothing starts (its published code does not load with vLLM's libraries), yet the memory fits.
+    expect(json.cards.length).toBeGreaterThan(0);
     expect(json.cards.every((c) => c.status === 'no-start' && c.figures.memoryFits)).toBe(true);
     expect(r.text.split('\nScenario')[0]).not.toMatch(/does not fit/);
   });

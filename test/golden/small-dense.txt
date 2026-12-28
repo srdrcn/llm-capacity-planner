@@ -1,18 +1,18 @@
 $ llm-capacity-planner ibm-granite/granite-4.2-3b --tokens 32k
 
 Summary
-  Recommendation: 1 server with 1× NVIDIA H100 SXM5 80GB serves 440 users guaranteed, 570 likely, with requests of up to
-      32k tokens (≈ 25,000 words ≈ 49 pages; 16k on average).
-  Alternative: 1 server with 1× NVIDIA H100 PCIe 80GB (fits; 290 users guaranteed, 370 likely).
-  Speed for each user: writing about 21 words per second (15 to 26; 27 tokens/s); with everyone busy the first words
-      appear after about 0.35 s, and a full 32k-token request alone is read in about 0.55 s (1 token ≈ 0.75 words).
-  Confidence: memory high (±9.4%); writing speed medium (±26%); reading time medium (±35%); user count medium (±26%).
+  Recommendation: 1 server with 1× NVIDIA RTX 5080 serves 50 users guaranteed, 50 likely, with requests of up to 32k
+      tokens (≈ 25,000 words ≈ 49 pages; 16k on average).
+  Alternative: 1 server with 1× NVIDIA H100 SXM5 80GB (fits; 440 users guaranteed, 570 likely).
+  Speed for each user: writing about 24 words per second (18 to 31; 32 tokens/s); with everyone busy the first words
+      appear after about 2.6 s, and a full 32k-token request alone is read in about 4.6 s (1 token ≈ 0.75 words).
+  Confidence: memory high (±9.5%); writing speed medium (±27%); reading time medium (±34%); user count medium (±20%).
       Plan on the guaranteed figures.
 
 Technical detail
-granite-4.2-3b at 32k tokens, fp8 KV cache: serves users from 1× H100 SXM5 80GB, or 1× H100 PCIe 80GB. With 1× H100 SXM5
-80GB: 440 users guaranteed, 570 likely, at 27 tok/s (20 to 35, ±26%, estimated) each; reading 32k tokens: 0.55 s (0.36
-to 0.74 s, ±35%).
+granite-4.2-3b at 32k tokens, fp8 KV cache: serves users from 1× RTX 5080, or 1× H100 SXM5 80GB. With 1× RTX 5080: 50
+users guaranteed, 50 likely, at 32 tok/s (23 to 41, ±27%, estimated) each; reading 32k tokens: 4.6 s (3.0 to 6.2 s,
+±34%).
 Scenario "documents": each request brings 16k new tokens to read and generates 500; at least 20 tok/s per user. For a
 chat (the conversation stays in the cache) use --prompt-cache 80.
 ibm-granite/granite-4.2-3b · BF16 · dense · vLLM 0.31.0 · fp8 KV cache · context 32k tokens (model maximum 128k)
@@ -24,13 +24,13 @@ that layout serves.
                                        (GiB)            worst case)  (guaranteed)  (likely)  per user    (users, tok/s)
   RTX 3090             fits (1)  1     10.4 of 23.6            10.4            40        50  29 (21–38)  estimated ±29%
   RTX 4090             fits (1)  1     10.4 of 23.5            10.3            80       110  28 (21–36)  estimated ±27%
-  RTX 5080             fits (1)  1     10.4 of 15.4             3.0            50        50  32 (23–41)  estimated ±27%
-  RTX 5090             fits (1)  1     10.4 of 31.3            17.4           130       170  26 (21–32)  calibrated ±22%
+  RTX 5080             fits      1     10.4 of 15.4             3.0            50        50  32 (23–41)  estimated ±27%
+  RTX 5090             fits      1     10.4 of 31.3            17.4           130       170  26 (21–32)  calibrated ±22%
   RTX A6000            fits (1)  1     10.4 of 47.4            31.8            60        90  29 (22–37)  estimated ±26%
   RTX 6000 Ada         fits (1)  1     10.4 of 47.4            31.8           120       160  27 (21–34)  estimated ±24%
-  RTX PRO 6000 WS      fits (1)  1     13.0 of 95.6            72.4           220       290  27 (20–34)  estimated ±26%
-  RTX PRO 6000 Max-Q   fits (1)  1     13.0 of 94.9            71.8           200       270  28 (21–35)  estimated ±26%
-  RTX PRO 6000 Server  fits (1)  1     13.0 of 94.9            71.8           200       260  27 (20–34)  estimated ±26%
+  RTX PRO 6000 WS      fits      1     13.0 of 95.6            72.4           220       290  27 (20–34)  estimated ±26%
+  RTX PRO 6000 Max-Q   fits      1     13.0 of 94.9            71.8           200       270  28 (21–35)  estimated ±26%
+  RTX PRO 6000 Server  fits      1     13.0 of 94.9            71.8           200       260  27 (20–34)  estimated ±26%
   L4                   fits (1)  1     10.4 of 22               8.9            20        30  26 (20–31)  estimated ±21%
   L40S                 fits (1)  1     10.4 of 44.5            29.2           110       150  27 (21–34)  estimated ±24%
   A100 40GB PCIe       fits (1)  1     10.4 of 39.4            24.6           150       200  28 (21–36)  estimated ±27%
@@ -54,10 +54,9 @@ that layout serves.
   stages of 2 GPUs. One server holds up to 8 GPUs (RTX 3090, RTX 4090, RTX 5080, RTX 5090, RTX A6000, RTX 6000 Ada, RTX
   PRO 6000 WS, RTX PRO 6000 Max-Q: 4; GH200 96GB, GH200 144GB: 2).
 
-(1) partly supported: FA2 does not support fp8 KV, so vLLM selects another attention backend (FLASHINFER for most
-    models, with Q in bf16). There are open bugs on this path: with pip and no nvcc, FlashInfer is selected but does not
-    compile (crash 'Could not find nvcc'), and with checkpoints that have q_scale the output is wrong. Workaround:
-    --attention-backend TRITON_ATTN (source: https://github.com/vllm-project/vllm/issues/60262)
+(1) partly supported: FlashAttention 2 does not read an FP8 KV cache, so vLLM selects another attention backend than
+    usual on these cards (FLASHINFER for most models, with queries in BF16, otherwise the slower Triton kernel).
+    (source: https://github.com/vllm-project/vllm/blob/v0.36.0/vllm/v1/attention/backends/fa_utils.py#L253-L259)
 
 Memory per GPU with one request of 32k tokens (≈ 25,000 words ≈ 49 pages): the model's weights and its conversation
 memory (KV cache) are computed exactly, the engine's fixed costs are estimated. Margin = room left for more

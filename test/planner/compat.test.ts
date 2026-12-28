@@ -3,6 +3,8 @@ import type { CompatFile, CompatRule } from '../../src/contract/compat';
 import { archOf, checkCompat, compatData, compatRow, matrixRepo, PIPELINE_FEATURE, sourceUrl } from '../../src/planner/compat';
 
 const real = compatData();
+/** The vLLM release the matrix stands on. */
+const VLLM = real.engines.find((e) => e.engine === 'vllm')!;
 
 /** A small matrix: one MoE model with two checkpoints, rules written for the test. */
 function synthetic(rules: Omit<CompatRule, 'sources'>[]): CompatFile {
@@ -129,8 +131,8 @@ describe('checkCompat: how statuses combine (synthetic matrix)', () => {
 
   it('unknown version, GPU, model, checkpoint or an out-of-scope format → unknown with the reason', () => {
     const data = synthetic(BASE);
-    expect(checkCompat({ model: 'm', engine: 'vllm', gpu: 'sm90', version: '0.30.0' }, data).reason).toContain('verified on vLLM 0.31.0 only');
-    expect(checkCompat({ model: 'm', engine: 'vllm', gpu: 'sm90', version: 'v0.31.0' }, data).status).toBe('ok');
+    expect(checkCompat({ model: 'm', engine: 'vllm', gpu: 'sm90', version: '0.30.0' }, data).reason).toContain(`verified on vLLM ${VLLM.version} only`);
+    expect(checkCompat({ model: 'm', engine: 'vllm', gpu: 'sm90', version: VLLM.ref }, data).status).toBe('ok');
     expect(checkCompat({ model: 'm', engine: 'vllm', gpu: 'tesla-v100' }, data).reason).toContain('not recognized');
     expect(checkCompat({ model: 'x', engine: 'vllm', gpu: 'sm90' }, data).status).toBe('unknown');
     expect(checkCompat({ model: 'm', engine: 'vllm', gpu: 'sm90', repo: 'org/none' }, data).status).toBe('unknown');
@@ -157,23 +159,31 @@ describe('checkCompat: the real matrix', () => {
     for (const engine of ['vllm', 'sglang'] as const)
       for (const m of real.models) expect(real.rules.some((r) => r.engine === engine && r.feature === PIPELINE_FEATURE && r.models?.includes(m.id) && r.sources.length > 0), `${engine} ${m.id}`).toBe(true);
     const pp = (model: string, engine: 'vllm' | 'sglang') => checkCompat({ model, engine, gpu: 'sm90', pipeline: true }).details.find((d) => d.feature === PIPELINE_FEATURE)?.status;
-    // GLM-5.3: on vLLM a stage boundary on a top-k-reusing layer reads stale indices (wrong output, counted as not
-    // starting); SGLang crashes at start. MiniMax-M3 on vLLM: an open start-up issue on SM100 (partial).
-    expect([pp('glm-5-3', 'vllm'), pp('glm-5-3', 'sglang'), pp('minimax-m3', 'vllm'), pp('gpt-oss-120b', 'vllm')]).toEqual(['does-not-start', 'does-not-start', 'partial', 'ok']);
+    // GLM-5.3: vLLM carries the shared top-k from stage to stage, SGLang crashes at start. GLM-5.3-Flash on vLLM gives
+    // its later stages no buffers. Gemma-4-E4B: two stages at most (partial).
+    expect([pp('glm-5-3', 'vllm'), pp('glm-5-3', 'sglang'), pp('glm-5-3-flash', 'vllm'), pp('gemma-4-e4b', 'vllm'), pp('gpt-oss-120b', 'vllm')]).toEqual(['ok', 'does-not-start', 'does-not-start', 'partial', 'ok']);
     // Without a pipeline the feature is not asked.
     expect(checkCompat({ model: 'glm-5-3', engine: 'sglang', gpu: 'sm90' }).details.some((d) => d.feature === PIPELINE_FEATURE)).toBe(false);
   });
 
-  it('DeepSeek-V4.1-Flash with vLLM 0.31 does not start on the RTX 5090, on Linux too (sm120 sparse-MLA pages)', () => {
+  it('DeepSeek-V4.1-Flash with vLLM: native on Hopper and Blackwell servers, its own kernels on the A100, no path on other 8.x cards, not tried on sm120', () => {
+    const at = (gpu: string) => checkCompat({ model: 'deepseek-v4-1-flash', engine: 'vllm', version: VLLM.version, gpu });
+    const ada = at('l40s-48gb');
+    expect([ada.status, ada.linuxStatus, ada.wslOnly]).toEqual(['does-not-start', 'does-not-start', false]);
+    expect(ada.reason).toContain('FlashMLA sparse is compiled only for 9.0a/10.0f');
+    // The rules of the model replace the general ones of the card's generation, for the A100 only.
+    const a100 = at('a100-sxm4-80gb');
+    expect(a100.status).toBe('partial');
+    expect(a100.details.find((d) => d.feature === 'a:dsv4')?.reason).toContain('its own attention, indexer and boundary kernels for the A100');
     for (const gpu of ['rtx-5090-32gb', 'rtx-5080-16gb', 'rtx-pro-6000-blackwell-server-96gb']) {
-      const r = checkCompat({ model: 'deepseek-v4-1-flash', engine: 'vllm', version: '0.31.0', gpu });
-      expect(r.status, gpu).toBe('does-not-start');
-      expect(r.linuxStatus).toBe('does-not-start');
-      expect(r.wslOnly).toBe(false);
-      expect(r.reason).toContain('64-token pages');
+      const r = at(gpu);
+      const pages = r.details.find((d) => d.feature === 'm:dsv41-sm120-pages');
+      expect(pages?.status, gpu).toBe('partial');
+      expect(pages?.reason).toContain('64-token pages');
       expect(r.sources).toContain('https://github.com/vllm-project/vllm/issues/59203');
-      expect(r.sources).toContain('https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/models/deepseek_v41/nvidia/flashinfer_sparse.py#L116-L118');
+      expect(r.sources.some((x) => x.startsWith(`https://github.com/vllm-project/vllm/blob/${VLLM.ref}/vllm/models/deepseek_v41/nvidia/flashinfer_sparse.py#L`))).toBe(true);
     }
+    expect(at('b200-sxm-180gb').status).toBe('ok');
   });
 
   it('DeepSeek-V4.1-Flash with SGLang 0.5.21 does not start on sm120 either (candidate indexer)', () => {

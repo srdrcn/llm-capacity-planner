@@ -116,10 +116,10 @@ describe('runPlan: a model on Hugging Face', () => {
   it('only the engine refuses the card: "fits in memory … but the engine does not start" with its reason', async () => {
     const repo = qwenRepo();
     const dsv41 = { ...repo, configs: { '': { ...(repo.configs[''] as object), architectures: ['DeepseekV41ForCausalLM'] } } };
-    const r = await run(['a/dsv41', '--tokens', '8k', '--gpu', '5090'], { repos: { 'a/dsv41': dsv41 } });
+    const r = await run(['a/dsv41', '--tokens', '8k', '--gpu', 'l40s'], { repos: { 'a/dsv41': dsv41 } });
     expect(r.code).toBe(0);
-    expect(r.text).toContain('Recommendation: none — the model fits in memory on 1 server with 1× NVIDIA RTX 5090, but the inference engine does not start there.');
-    expect(r.text).toMatch(/\nTechnical detail\ndsv41 at 8k tokens, fp8 KV cache: fits in memory from 1× RTX 5090, but the engine does not start \(does not start with vLLM 0\.31\.0 on this card: no checkpoint of deepseek-v4-1-flash in the catalog starts: [\s\S]+\); no layout of the catalog runs it\./);
+    expect(r.text).toContain('Recommendation: none — the model fits in memory on 1 server with 1× NVIDIA L40S, but the inference engine does not start there.');
+    expect(r.text).toMatch(/\nTechnical detail\ndsv41 at 8k tokens, fp8 KV cache: fits in memory from 1× L40S, but the engine does not start \(does not start with vLLM \d+\.\d+\.\d+ on this card: no checkpoint of deepseek-v4-1-flash in the catalog starts: [\s\S]+\); no layout of the catalog runs it\./);
   });
 
   it('a Mistral-format checkpoint (params.json, no config.json): said clearly, nothing asked for config.json', async () => {

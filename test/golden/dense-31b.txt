@@ -3,7 +3,7 @@ $ llm-capacity-planner google/gemma-4-31B-it --tokens 32k
 Summary
   Recommendation: 1 server with 1× NVIDIA H100 NVL 94GB serves 20 users guaranteed, 20 likely, with requests of up to
       32k tokens (≈ 25,000 words ≈ 49 pages; 16k on average).
-  Alternative: 1 server with 1× NVIDIA GH200 96GB (fits; 20 users guaranteed, 20 likely).
+  Alternative: 1 server with 2× NVIDIA RTX PRO 6000 WS (fits; 30 users guaranteed, 50 likely).
   Not enough: RTX 3090 and RTX 5080, even with 4 GPUs in one server.
   Speed for each user: writing about 30 words per second (23 to 36; 40 tokens/s); with everyone busy the first words
       appear after about 1.9 s, and a full 32k-token request alone is read in about 3.6 s (1 token ≈ 0.75 words).
@@ -11,9 +11,9 @@ Summary
       on the guaranteed figures.
 
 Technical detail
-gemma-4-31B-it at 32k tokens, fp8 KV cache: serves users from 1× H100 NVL 94GB, or 1× GH200 96GB. With 1× H100 NVL 94GB:
-20 users guaranteed, 20 likely, at 40 tok/s (31 to 49, ±23%, estimated) each; reading 32k tokens: 3.6 s (2.3 to 5.0 s,
-±37%).
+gemma-4-31B-it at 32k tokens, fp8 KV cache: serves users from 1× H100 NVL 94GB, or 2× RTX PRO 6000 WS (1 model on 2).
+With 1× H100 NVL 94GB: 20 users guaranteed, 20 likely, at 40 tok/s (31 to 49, ±23%, estimated) each; reading 32k tokens:
+3.6 s (2.3 to 5.0 s, ±37%).
 Scenario "documents": each request brings 16k new tokens to read and generates 500; at least 20 tok/s per user. For a
 chat (the conversation stays in the cache) use --prompt-cache 80.
 google/gemma-4-31B-it · BF16 · multimodal · vLLM 0.31.0 · fp8 KV cache · context 32k tokens (model maximum 256k)
@@ -26,12 +26,12 @@ that layout serves.
   RTX 3090             too slow (1,2,3)  8 (2×4)  21.2 of 23.6                     0        20  n/a
   RTX 4090             fits (2,3)        4 (1×4)  21.2 of 23.5                    10        20  estimated ±27%
   RTX 5080             does not fit      -        with 4: 21.2 of 15.4
-  RTX 5090             fits (2,3)        4 (1×4)  21.2 of 31.3                    30        40  calibrated ±25%
+  RTX 5090             fits (2)          4 (1×4)  21.2 of 31.3                    30        40  calibrated ±25%
   RTX A6000            fits (4,5,3)      4 (1×4)  21.2 of 47.4                    10        20  estimated ±24%
   RTX 6000 Ada         fits (4,6,3)      4 (1×4)  21.2 of 47.4                    20        40  estimated ±26%
-  RTX PRO 6000 WS      fits (7,3)        2 (1×2)  44.2 of 95.6                    30        50  estimated ±26%
-  RTX PRO 6000 Max-Q   fits (7,3)        2 (1×2)  44.2 of 94.9                    30        50  estimated ±26%
-  RTX PRO 6000 Server  fits (7,3)        2 (1×2)  44.2 of 94.9                    20        50  estimated ±24%
+  RTX PRO 6000 WS      fits (7)          2 (1×2)  44.2 of 95.6                    30        50  estimated ±26%
+  RTX PRO 6000 Max-Q   fits (7)          2 (1×2)  44.2 of 94.9                    30        50  estimated ±26%
+  RTX PRO 6000 Server  fits (7)          2 (1×2)  44.2 of 94.9                    20        50  estimated ±24%
   L4                   fits (8,3)        8 (1×8)  13.7 of 22                      10        20  estimated ±23%
   L40S                 fits (4,6,3)      4 (1×4)  21.2 of 44.5                    20        40  estimated ±25%
   A100 40GB PCIe       fits (5,3)        4 (1×4)  21.2 of 39.4                    30        50  estimated ±29%
@@ -58,10 +58,9 @@ that layout serves.
 (1) nobody is guaranteed 20 tok/s of writing, even with 4 GPUs in one server
 (2) TP 4 on cards without NVLink or P2P: every all-reduce goes through CPU memory over PCIe (slower; needs x16 slots and
     an adequate power supply)
-(3) partly supported: FA2 does not support fp8 KV, so vLLM selects another attention backend (FLASHINFER for most
-    models, with Q in bf16). There are open bugs on this path: with pip and no nvcc, FlashInfer is selected but does not
-    compile (crash 'Could not find nvcc'), and with checkpoints that have q_scale the output is wrong. Workaround:
-    --attention-backend TRITON_ATTN (source: https://github.com/vllm-project/vllm/issues/60262)
+(3) partly supported: FlashAttention 2 does not read an FP8 KV cache, so vLLM selects another attention backend than
+    usual on these cards (FLASHINFER for most models, with queries in BF16, otherwise the slower Triton kernel).
+    (source: https://github.com/vllm-project/vllm/blob/v0.36.0/vllm/v1/attention/backends/fa_utils.py#L253-L259)
 (4) with 2 GPUs the model fits, but nobody is guaranteed 20 tok/s of writing: 4 GPUs serve someone
 (5) 4 GPUs in one group, but NVLink connects only 2 of these cards: the group talks over PCIe (slower)
 (6) TP 4 over PCIe (no NVLink): all-reduces slower than over NVLink

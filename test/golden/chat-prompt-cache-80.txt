@@ -3,14 +3,14 @@ $ llm-capacity-planner Qwen/Qwen3.8-27B-FP8 --tokens 32k --prompt-cache 80
 Summary
   Recommendation: 1 server with 1× NVIDIA H100 SXM5 80GB serves 260 users guaranteed, 310 likely, chatting, with
       conversations of up to 32k tokens (≈ 25,000 words ≈ 49 pages; 16k on average).
-  Alternative: 1 server with 1× NVIDIA H100 PCIe 80GB (fits; 130 users guaranteed, 240 likely).
+  Alternative: 1 server with 1× NVIDIA RTX PRO 6000 WS (fits; 90 users guaranteed, 180 likely).
   Speed for each user: writing about 27 words per second (15 to 38; 35 tokens/s); with everyone busy the first words
       appear after about 0.26 s, and a full 32k-token request alone is read in about 2.0 s (1 token ≈ 0.75 words).
   Confidence: memory high (±7.6%); writing speed medium (±43%); reading time low, not precise enough to decide (more
       than ±50%); user count medium (±43%). Plan on the guaranteed figures.
 
 Technical detail
-Qwen3.8-27B-FP8 at 32k tokens, fp8 KV cache: serves users from 1× H100 SXM5 80GB, or 1× H100 PCIe 80GB. With 1× H100
+Qwen3.8-27B-FP8 at 32k tokens, fp8 KV cache: serves users from 1× H100 SXM5 80GB, or 1× RTX PRO 6000 WS. With 1× H100
 SXM5 80GB: 260 users guaranteed, 310 likely, at 35 tok/s (20 to 51, ±43%, estimated) each; reading 32k tokens: 2.0 s
 (0.83 to 3.3 s, ±59%).
 Scenario "chat": each request has 16k tokens of context, 80% already in the prefix cache (3.2k new tokens to read), and
@@ -24,17 +24,17 @@ that layout serves.
                                             (GiB)            worst case)  (guaranteed)  (likely)  (users, tok/s)
   RTX 3090             fits (1)    2 (1×2)  20.7 of 23.6             1.3            30        30  estimated ±42%
   RTX 4090             fits (2,1)  2 (1×2)  20.7 of 23.5             1.2            20        30  estimated ±45%
-  RTX 5080             fits (3,4)  4 (1×4)  13.2 of 15.4             1.6            70        70  not precise ±52%
-  RTX 5090             fits (2,4)  2 (1×2)  20.7 of 31.3             8.3           170       170  estimated ±15%
-  RTX A6000            fits (5,1)  2 (1×2)  20.7 of 47.4            22.8            40        80  estimated ±35%
-  RTX 6000 Ada         fits (5,1)  2 (1×2)  20.7 of 47.4            22.8            60       150  estimated ±44%
-  RTX PRO 6000 WS      fits (4)    1        41.7 of 95.6            44.2            90       180  estimated ±39%
-  RTX PRO 6000 Max-Q   fits (4)    1        41.7 of 94.9            43.6            80       170  estimated ±39%
-  RTX PRO 6000 Server  fits (4)    1        41.7 of 94.9            43.6            70       150  estimated ±37%
-  L4                   fits (6,1)  4 (1×4)  13.2 of 22               7.5            10        60  estimated ±35%
-  L40S                 fits (5,1)  2 (1×2)  20.7 of 44.5            20.1            50       130  estimated ±43%
-  A100 40GB PCIe       fits (7,1)  2 (1×2)  20.7 of 39.4            15.5           150       250  estimated ±43%
-  A100 40GB SXM4       fits (7,1)  2 (1×2)  20.7 of 39.4            15.5           150       250  estimated ±43%
+  RTX 5080             fits (3)    4 (1×4)  13.2 of 15.4             1.6            70        70  not precise ±52%
+  RTX 5090             fits (2)    2 (1×2)  20.7 of 31.3             8.3           170       170  estimated ±15%
+  RTX A6000            fits (4,1)  2 (1×2)  20.7 of 47.4            22.8            40        80  estimated ±35%
+  RTX 6000 Ada         fits (4,1)  2 (1×2)  20.7 of 47.4            22.8            60       150  estimated ±44%
+  RTX PRO 6000 WS      fits        1        41.7 of 95.6            44.2            90       180  estimated ±39%
+  RTX PRO 6000 Max-Q   fits        1        41.7 of 94.9            43.6            80       170  estimated ±39%
+  RTX PRO 6000 Server  fits        1        41.7 of 94.9            43.6            70       150  estimated ±37%
+  L4                   fits (5,1)  4 (1×4)  13.2 of 22               7.5            10        60  estimated ±35%
+  L40S                 fits (4,1)  2 (1×2)  20.7 of 44.5            20.1            50       130  estimated ±43%
+  A100 40GB PCIe       fits (6,1)  2 (1×2)  20.7 of 39.4            15.5           150       250  estimated ±43%
+  A100 40GB SXM4       fits (6,1)  2 (1×2)  20.7 of 39.4            15.5           150       250  estimated ±43%
   A100 80GB PCIe       fits (1)    1        41.7 of 79.1            29.4            70       120  estimated ±36%
   A100 80GB SXM4       fits (1)    1        41.7 of 79.3            29.5            70       130  estimated ±37%
   H100 PCIe 80GB       fits        1        41.7 of 79.1            29.3           130       240  estimated ±40%
@@ -55,27 +55,18 @@ that layout serves.
   PRO 6000 WS, RTX PRO 6000 Max-Q: 4; GH200 96GB, GH200 144GB: 2).
 
 (1) partly supported: Block-scaled FP8 GEMMs (FlashInfer block-scale = SM90 only, DeepGEMM = SM90/10x/12x, CUTLASS
-    blockwise = CC >= 9.0) all reject these archs, so MarlinFP8ScaledMMLinearKernel (weight-only W8A16) is chosen, even
-    on Ada which has FP8 tensor cores. FA2 does not support fp8 KV, so vLLM selects another attention backend
-    (FLASHINFER for most models, with Q in bf16). There are open bugs on this path: with pip and no nvcc, FlashInfer is
-    selected but does not compile (crash 'Could not find nvcc'), and with checkpoints that have q_scale the output is
-    wrong. Workaround: --attention-backend TRITON_ATTN (source:
-    https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/model_executor/kernels/linear/__init__.py#L455-L467)
+    blockwise = CC >= 9.0) all reject these archs, so MarlinFp8LinearKernel (weight-only W8A16) is chosen, even on Ada
+    which has FP8 tensor cores. FlashAttention 2 does not read an FP8 KV cache, so vLLM selects another attention
+    backend than usual on these cards (FLASHINFER for most models, with queries in BF16, otherwise the slower Triton
+    kernel). (source:
+    https://github.com/vllm-project/vllm/blob/v0.36.0/vllm/model_executor/kernels/linear/__init__.py#L537-L550)
 (2) TP 2 on cards without NVLink or P2P: every all-reduce goes through CPU memory over PCIe (slower; needs x16 slots and
     an adequate power supply)
 (3) TP 4 on cards without NVLink or P2P: every all-reduce goes through CPU memory over PCIe (slower; needs x16 slots and
     an adequate power supply)
-(4) partly supported: DeepGEMM (enabled for the SM12x family) is tried first, with CUTLASS blockwise sm120 compiled as
-    fallback. An open issue reports DeepGEMM aborting at weight load on SM120 ('Unknown SF transformation') up to August
-    2026 nightlies; v0.31.0 pins a newer DeepGEMM fork built for 12.0f, but no report confirms the fix. Workaround:
-    VLLM_USE_DEEP_GEMM=0 forces the CUTLASS blockwise SM120 kernel (verified as working with correct output in #47436).
-    It starts (FlashInfer with CUDA 13 and head_k_dim 128, otherwise Triton FLA), but there is an open bug on RTX PRO
-    6000: hybrid GDN NVFP4 models crash after ~7-8 minutes under load with CUDA graphs enabled (0.26-0.28, not verified
-    on 0.31). Workaround: --enforce-eager. Workaround: --attention-backend TRITON_ATTN (source:
-    https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/platforms/cuda.py#L709-L715)
-(5) with 1 GPU the model fits, but nobody is guaranteed 20 tok/s of writing: 2 GPUs serve someone
-(6) TP 4 over PCIe (no NVLink): all-reduces slower than over NVLink
-(7) with 1 GPU the model fits, but the memory left after the model holds no full-length request with its safety margin:
+(4) with 1 GPU the model fits, but nobody is guaranteed 20 tok/s of writing: 2 GPUs serve someone
+(5) TP 4 over PCIe (no NVLink): all-reduces slower than over NVLink
+(6) with 1 GPU the model fits, but the memory left after the model holds no full-length request with its safety margin:
     2 GPUs serve someone
 
 Memory per GPU with one request of 32k tokens (≈ 25,000 words ≈ 49 pages): the model's weights and its conversation

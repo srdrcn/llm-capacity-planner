@@ -1,22 +1,18 @@
 $ llm-capacity-planner deepseek-ai/DeepSeek-V4.1-Flash --tokens 32k --gpu pro-6000 --count 8
 
 Summary
-  Recommendation: none — the model fits in memory on 1 server with 8× NVIDIA RTX PRO 6000 Server, but the inference
-      engine does not start there.
-  Confidence: memory high (±11%); speed not estimated. Nothing is guaranteed here: do not rely on these figures alone.
+  Recommendation: 1 server with 8× NVIDIA RTX PRO 6000 Server serves 90 users guaranteed, 120 likely, with requests of
+      up to 32k tokens (≈ 25,000 words ≈ 49 pages; 16k on average). Caution: support for this setup by the engine is not
+      verified (see the notes under the per-card table).
+  Speed for each user: writing about 21 words per second (15 to 27; 28 tokens/s); with everyone busy the first words
+      appear after about 1.3 s, and a full 32k-token request alone is read in about 1.9 s (1 token ≈ 0.75 words).
+  Confidence: memory high (±11%); writing speed medium (±27%); reading time medium (±37%); user count medium (±27%).
+      Plan on the guaranteed figures.
 
 Technical detail
-DeepSeek-V4.1-Flash at 32k tokens, fp8 KV cache: fits in memory from 8× RTX PRO 6000 Server (1 model on 8), but the
-engine does not start (Dense MLA: TRITON_MLA accepts fp8 KV from SM89, but on RTX PRO 6000 the decode kernel
-_fwd_grouped_kernel_stage1 requires 102400 B of shared memory against a limit of 101376 and crashes (num_stages=1 only
-with BLOCK_DMODEL>=1024; fix not merged). Workaround: Use --kv-cache-dtype auto/bfloat16. On sm120, vLLM runs
-DeepSeek-V4.1 through its FlashInfer SM120 backend, which declares 128-token KV blocks (the indexer also uses 128
-outside Hopper), while the sliding-window cache uses 32-token pages. The SM120 sparse MLA kernels of FlashInfer
-0.7.0.post1, the version pinned by vLLM 0.31, are instantiated for 64-token pages only, for both decode and prefill. No
-block size works for every layer, so the server stops during warmup. This applies to every sm120 GPU (RTX 5080/5090, RTX
-PRO 6000), on Linux as well. (source:
-https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/v1/attention/backends/mla/triton_mla.py#L97-L103)); no layout of
-the catalog runs it.
+DeepSeek-V4.1-Flash at 32k tokens, fp8 KV cache: serves users from 8× RTX PRO 6000 Server (1 model on 8). With 8× RTX
+PRO 6000 Server (1 model on 8): 90 users guaranteed, 120 likely, at 28 tok/s (20 to 36, ±27%, estimated) each; reading
+32k tokens: 1.9 s (1.2 to 2.6 s, ±37%).
 Scenario "documents": each request brings 16k new tokens to read and generates 500; at least 20 tok/s per user. For a
 chat (the conversation stays in the cache) use --prompt-cache 80.
 deepseek-ai/DeepSeek-V4.1-Flash · MXFP4 · MoE · vLLM 0.31.0 · fp8 KV cache · context 32k tokens (model maximum 1M)
@@ -24,11 +20,11 @@ Model description from built-in data (YYYY-MM-DD) — weights not downloaded; --
 
 Per card: the fewest GPUs that serve someone at the minimum writing speed (else the fewest the model fits on), and what
 that layout serves.
-  Card                 Verdict          GPUs     Memory per GPU  Margin (GiB,         Users     Users  Accuracy
-                                                 (GiB)            worst case)  (guaranteed)  (likely)  (users, tok/s)
-  RTX PRO 6000 WS      won't start (1)  8 (2×4)  82.6 of 95.6             0.0           n/a       n/a
-  RTX PRO 6000 Max-Q   won't start (1)  8 (2×4)  82.6 of 94.9            -0.6           n/a       n/a
-  RTX PRO 6000 Server  won't start (1)  8 (1×8)  45.4 of 94.9            38.9           n/a       n/a
+  Card                 Verdict                   GPUs     Memory per GPU         Users     Users  Accuracy
+                                                          (GiB)           (guaranteed)  (likely)  (users, tok/s)
+  RTX PRO 6000 WS      no room (1,2,3,4)         8 (2×4)  82.6 of 95.6               0         0  n/a
+  RTX PRO 6000 Max-Q   limit, no room (5,2,3,4)  8 (2×4)  82.6 of 94.9               0         0  n/a
+  RTX PRO 6000 Server  fits (6,3,4)              8 (1×8)  45.4 of 94.9              90       120  estimated ±27%
   guaranteed = holds even if the real speed is at the low end of the estimate; likely = at the central estimate.
   GPUs: "4 (1 model on 4)" or "4 (1×4)" = one copy of the model split across 4 GPUs that work together on every token
   (tensor parallel, TP); "8 (2 copies × 4)" or "8 (2×4)" = 2 independent copies, each on 4 GPUs and serving its own
@@ -37,47 +33,40 @@ that layout serves.
   stages of 2 GPUs. One server holds up to 8 GPUs (RTX PRO 6000 WS, RTX PRO 6000 Max-Q: 4).
 
 Every layout:
-  Layout                                             Verdict                    Memory per GPU                      Users     Users
-                                                                                (GiB)                        (guaranteed)  (likely)
-  8× RTX PRO 6000 Server (1 model on 8)              engine does not start (2)  45.4 (40.6–50.3) of 94.9
-  8× RTX PRO 6000 WS (2 copies × 4)                  engine does not start (2)  82.6 (75.5–89.7) of 95.6
-  8× RTX PRO 6000 Max-Q (2 copies × 4)               engine does not start (2)  82.6 (75.5–89.7) of 94.9
-  8× RTX PRO 6000 Server (2 copies × 4)              engine does not start (2)  82.6 (75.5–89.7) of 94.9
-  8× RTX PRO 6000 WS (4 copies × 2)                  engine does not start (2)  156.9 (145.3–168.5) of 95.6
-  8× RTX PRO 6000 Max-Q (4 copies × 2)               engine does not start (2)  156.9 (145.3–168.5) of 94.9
-  8× RTX PRO 6000 Server (4 copies × 2)              engine does not start (2)  156.9 (145.3–168.5) of 94.9
-  8× RTX PRO 6000 WS (8 copies × 1)                  engine does not start (2)  305.3 (284.7–325.8) of 95.6
-  8× RTX PRO 6000 Max-Q (8 copies × 1)               engine does not start (2)  305.3 (284.7–325.8) of 94.9
-  8× RTX PRO 6000 Server (8 copies × 1)              engine does not start (2)  305.3 (284.7–325.8) of 94.9
-  8× RTX PRO 6000 Server (split in 2 stages of 4)    engine does not start (3)  45.9 (41.0–50.8) of 94.9
-  8× RTX PRO 6000 Server (split in 4 stages of 2)    engine does not start (3)  46.7 (41.8–51.6) of 94.9
-  8× RTX PRO 6000 WS (2 copies × 2 stages of 2)      engine does not start (3)  83.6 (76.3–90.8) of 95.6
-  8× RTX PRO 6000 Max-Q (2 copies × 2 stages of 2)   engine does not start (3)  83.6 (76.3–90.8) of 94.9
-  8× RTX PRO 6000 Server (2 copies × 2 stages of 2)  engine does not start (3)  83.6 (76.3–90.8) of 94.9
-  8× RTX PRO 6000 WS (2 copies × 4 stages)           engine does not start (3)  85.0 (77.8–92.1) of 95.6
-  8× RTX PRO 6000 Max-Q (2 copies × 4 stages)        engine does not start (3)  85.0 (77.8–92.1) of 94.9
-  8× RTX PRO 6000 Server (2 copies × 4 stages)       engine does not start (3)  85.0 (77.8–92.1) of 94.9
-  8× RTX PRO 6000 WS (4 copies × 2 stages)           engine does not start (3)  158.6 (146.9–170.3) of 95.6
-  8× RTX PRO 6000 Max-Q (4 copies × 2 stages)        engine does not start (3)  158.6 (146.9–170.3) of 94.9
-  8× RTX PRO 6000 Server (4 copies × 2 stages)       engine does not start (3)  158.6 (146.9–170.3) of 94.9
+  Layout                                             Verdict         Memory per GPU                      Users     Users
+                                                                     (GiB)                        (guaranteed)  (likely)
+  8× RTX PRO 6000 Server (1 model on 8)              fits            45.4 (40.6–50.3) of 94.9               90       120
+  8× RTX PRO 6000 Server (split in 2 stages of 4)    fits            45.9 (41.0–50.8) of 94.9               70       130
+  8× RTX PRO 6000 Server (split in 4 stages of 2)    fits            46.7 (41.8–51.6) of 94.9               40       120
+  8× RTX PRO 6000 WS (2 copies × 4)                  fits, too slow  82.6 (75.5–89.7) of 95.6                0         0
+  8× RTX PRO 6000 Max-Q (2 copies × 4)               at the limit    82.6 (75.5–89.7) of 94.9                0         0
+  8× RTX PRO 6000 Server (2 copies × 4)              at the limit    82.6 (75.5–89.7) of 94.9                0         0
+  8× RTX PRO 6000 WS (2 copies × 2 stages of 2)      at the limit    83.6 (76.3–90.8) of 95.6                0         0
+  8× RTX PRO 6000 Max-Q (2 copies × 2 stages of 2)   at the limit    83.6 (76.3–90.8) of 94.9                0         0
+  8× RTX PRO 6000 Server (2 copies × 2 stages of 2)  at the limit    83.6 (76.3–90.8) of 94.9                0         0
+  8× RTX PRO 6000 WS (2 copies × 4 stages)           at the limit    85.0 (77.8–92.1) of 95.6                0         0
+  8× RTX PRO 6000 Max-Q (2 copies × 4 stages)        at the limit    85.0 (77.8–92.1) of 94.9                0         0
+  8× RTX PRO 6000 Server (2 copies × 4 stages)       at the limit    85.0 (77.8–92.1) of 94.9                0         0
+  8× RTX PRO 6000 WS (4 copies × 2)                  does not fit    156.9 (145.3–168.5) of 95.6
+  8× RTX PRO 6000 Max-Q (4 copies × 2)               does not fit    156.9 (145.3–168.5) of 94.9
+  8× RTX PRO 6000 Server (4 copies × 2)              does not fit    156.9 (145.3–168.5) of 94.9
+  8× RTX PRO 6000 WS (4 copies × 2 stages)           does not fit    158.6 (146.9–170.3) of 95.6
+  8× RTX PRO 6000 Max-Q (4 copies × 2 stages)        does not fit    158.6 (146.9–170.3) of 94.9
+  8× RTX PRO 6000 Server (4 copies × 2 stages)       does not fit    158.6 (146.9–170.3) of 94.9
+  8× RTX PRO 6000 WS (8 copies × 1)                  does not fit    305.3 (284.7–325.8) of 95.6
+  8× RTX PRO 6000 Max-Q (8 copies × 1)               does not fit    305.3 (284.7–325.8) of 94.9
+  8× RTX PRO 6000 Server (8 copies × 1)              does not fit    305.3 (284.7–325.8) of 94.9
 
-(1) fits in memory but the engine does not start: Dense MLA: TRITON_MLA accepts fp8 KV from SM89, but on RTX PRO 6000
-    the decode kernel _fwd_grouped_kernel_stage1 requires 102400 B of shared memory against a limit of 101376 and
-    crashes (num_stages=1 only with BLOCK_DMODEL>=1024; fix not merged). Workaround: Use --kv-cache-dtype auto/bfloat16.
-    On sm120, vLLM runs DeepSeek-V4.1 through its FlashInfer SM120 backend, which declares 128-token KV blocks (the
-    indexer also uses 128 outside Hopper), while the sliding-window cache uses 32-token pages. The SM120 sparse MLA
-    kernels of FlashInfer 0.7.0.post1, the version pinned by vLLM 0.31, are instantiated for 64-token pages only, for
-    both decode and prefill. No block size works for every layer, so the server stops during warmup. This applies to
-    every sm120 GPU (RTX 5080/5090, RTX PRO 6000), on Linux as well. (source:
-    https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/v1/attention/backends/mla/triton_mla.py#L97-L103)
-(2) Dense MLA: TRITON_MLA accepts fp8 KV from SM89, but on RTX PRO 6000 the decode kernel _fwd_grouped_kernel_stage1
-    requires 102400 B of shared memory against a limit of 101376 and crashes (num_stages=1 only with BLOCK_DMODEL>=1024;
-    fix not merged).
-(3) Pipeline parallelism does not work (wrong output, counted as not starting): The CUDA DeepseekV41ForCausalLM declares
-    SupportsPP and starts, but Model Runner V2 passes input_ids=None to non-first PP stages and the engram n-gram hashes
-    are computed only when input_ids is present, so an engram layer (layers 1 and 14 of 40) placed on a later stage
-    silently skips its engram injection. With the default even split pp=2 keeps both engram layers on stage 0, while
-    pp>=3 moves layer 14 to stage 1 (code reading, not run).
+(1) the memory left after the model holds no full-length request with its safety margin, even with 4 GPUs in one server
+(2) TP 4 over PCIe (no NVLink): all-reduces slower than over NVLink
+(3) engine support on this card not verified: Dense MLA with fp8 KV runs on TRITON_MLA. In June 2026 its decode kernel
+    asked for 102400 B of shared memory on RTX PRO 6000 against a limit of 101376 and crashed. The kernel has been
+    rewritten since; its num_stages rule is the same, and no newer report was found. Workaround: Use --kv-cache-dtype
+    auto/bfloat16.
+(4) under Windows / WSL the engine is "does-not-start" (on Linux "unknown")
+(5) at the limit: the KV cache (0.3 GiB) fits only if the fixed costs are at the low end of their range; and the memory
+    left after the model holds no full-length request with its safety margin
+(6) TP 8 over PCIe (no NVLink): all-reduces slower than over NVLink
 
 Memory per GPU with one request of 32k tokens (≈ 25,000 words ≈ 49 pages): the model's weights and its conversation
 memory (KV cache) are computed exactly, the engine's fixed costs are estimated. Margin = room left for more
@@ -89,6 +78,9 @@ cache holds).
 Accuracy: exact = computed; measured = this model on this card; calibrated = fitted on measurements of this card or of
 the same model type (N points); estimated = calibrated on other cards, not verified, or extrapolated; not precise enough
 to decide = ±50% or more, or a case not covered.
+Speed basis (vLLM 0.31.0) of the cards shown: fitted on 43 public vLLM benchmarks (dense models, MoE in MXFP4 on H100 /
+H200 / B200), vLLM 0.31.0 (43 points); fitted on 43 public vLLM benchmarks (dense models, MoE in MXFP4 on H100 / H200 /
+B200); pipeline speed not measured, vLLM 0.31.0 (43 points).
 Weights: exact as the sum of the tensors; for MXFP4 × MoE vLLM measured up to +13.0% more, counted in the fixed costs.
 Multimodal model: with --text-only (vLLM --language-model-only) the vision encoder is not loaded.
 
@@ -106,18 +98,25 @@ Details — 8× RTX PRO 6000 WS (2 copies × 4), one request of 32k tokens:
                             what the process keeps outside it (CUDA context, communication buffers); what the share
                             leaves after the weights and fixed costs is KV cache
   margin                    5.8 GiB (0.0 to 11.5 GiB, ±99%)
-  engine                    does not start: Dense MLA: TRITON_MLA accepts fp8 KV from SM89, but on RTX PRO 6000 the
-                            decode kernel _fwd_grouped_kernel_stage1 requires 102400 B of shared memory against a limit
-                            of 101376 and crashes (num_stages=1 only with BLOCK_DMODEL>=1024; fix not merged).
-                            Workaround: Use --kv-cache-dtype auto/bfloat16. On sm120, vLLM runs DeepSeek-V4.1 through
-                            its FlashInfer SM120 backend, which declares 128-token KV blocks (the indexer also uses 128
-                            outside Hopper), while the sliding-window cache uses 32-token pages. The SM120 sparse MLA
-                            kernels of FlashInfer 0.7.0.post1, the version pinned by vLLM 0.31, are instantiated for
-                            64-token pages only, for both decode and prefill. No block size works for every layer, so
-                            the server stops during warmup. This applies to every sm120 GPU (RTX 5080/5090, RTX PRO
-                            6000), on Linux as well. (source:
-                            https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/v1/attention/backends/mla/triton_mla.py#L97-L103)
-  speed                     not estimable   the card’s bandwidth or TFLOPS are not published
+  engine                    starts, with warnings: TP 4 over PCIe (no NVLink): all-reduces slower than over NVLink;
+                            engine support on this card not verified: Dense MLA with fp8 KV runs on TRITON_MLA. In June
+                            2026 its decode kernel asked for 102400 B of shared memory on RTX PRO 6000 against a limit
+                            of 101376 and crashed. The kernel has been rewritten since; its num_stages rule is the same,
+                            and no newer report was found. Workaround: Use --kv-cache-dtype auto/bfloat16.; under
+                            Windows / WSL the engine is "does-not-start" (on Linux "unknown")
+  concurrent requests       0 guaranteed, 0 likely (limited by memory; the memory holds 2 at 16k)
+  total users               0 guaranteed, 0 likely (at most 10 by memory)
+                            not precise enough to decide (±95%, a range of ±95% is too wide to decide on; 10% of users
+                            active at once)
+  writing speed per user    65 tok/s (50 to 80, ±23%) with 1 request at once, including reading other users' prompts
+                            estimated (±23%, calibrated on other cards; extrapolated beyond the 8k tokens verified)
+  one request alone         75 tok/s (59 to 91, ±21%) = 15% of the physical limit (494 tok/s at the datasheet bandwidth)
+                            estimated (±21%, calibrated on other cards; extrapolated beyond the 8k tokens verified)
+  reading 32k tokens        2.3 s (1.4 to 3.1 s, ±37%); the physical limit (0.19 s at the datasheet TFLOPS) = 8% of it
+                            estimated (±37%, calibrated on other cards; extrapolated beyond the 8k tokens verified)
+  first token under load    1.2 s (0.73 to 1.6 s, ±37%)
+                            estimated (±37%, calibrated on other cards; extrapolated beyond the 8k tokens verified)
+  context validity          context extrapolated beyond the 8k verified
 
 Memory as the engine counts it (worst–best case):
   memory visible to CUDA              95.6 GiB

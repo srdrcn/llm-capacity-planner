@@ -51,7 +51,8 @@ Three rules apply throughout:
 - **Never claim a fit the uncertainty could break.** A configuration is reported as fitting only if it fits with the
   largest overheads on the smallest memory the card can expose (section 6).
 
-Engine behaviour is pinned to **vLLM 0.31.0** and **SGLang 0.5.21**. Only NVIDIA GPUs are modelled.
+Speeds and memory are calibrated on **vLLM 0.31.0** and **SGLang 0.5.21**; which model starts on which card (section 9)
+follows **vLLM 0.36.0** and SGLang 0.5.21. Only NVIDIA GPUs are modelled.
 
 **Units.** Every memory figure the planner prints — need, weights, KV cache, margin and the card's own memory — is
 in GiB (2^30 bytes, the unit nvidia-smi and CUDA count in), so both sides of "71.4 of 79.6 GiB" are the same unit. A
@@ -374,19 +375,17 @@ RTX), one of:
 | does-not-start | refuses or crashes at start-up |
 | unknown | not verifiable from the sources; never assumed to be ok |
 
-Every rule cites its source: the engine's code at the pinned release tag (vLLM v0.31.0, SGLang v0.5.21, with their
+Every rule cites its source: the engine's code at the pinned release tag (vLLM v0.36.0, SGLang v0.5.21, with their
 commits in the file), an issue or pull request, or the documentation. A rule is never "ok" on an issue alone. Limits
 seen only under Windows / WSL2 are kept apart from the general ones. A plan row whose status is does-not-start shows
-"engine does not start" with the reason, gets no speed and no users, and is never recommended; DeepSeek-V4.1 on sm120
-cards (RTX 50 series, RTX PRO 6000 Blackwell) is the main case in the catalog.
+"engine does not start" with the reason, gets no speed and no users, and is never recommended; the models with sparse
+latent attention (GLM-5.3, DeepSeek-V4) on Ampere and Ada cards are the main case in the catalog.
 
 **Pipeline parallelism** is a need of its own (`p:pp`), asked only for layouts with `PP > 1`. vLLM refuses `pp > 1` unless
 the model class implements `SupportsPP` (`vllm/config/model.py`), SGLang unless its `forward` takes `pp_proxy_tensors`
 (`model_runner.py`); past that check each model has its own limits. Every catalog model has a verdict for both engines,
-read in the model's code at the pinned tags. A pipeline that starts but gives wrong output counts as not starting:
-GLM-5.3 on vLLM (a stage that starts on a layer reusing the previous top-k reads stale indices, and the default
-two-stage split falls on one; `VLLM_PP_LAYER_PARTITION=38,40` avoids it, shown as the workaround), Gemma-4-E4B on vLLM
-(per-layer embeddings skipped on later stages) and DeepSeek-V4.1 on vLLM with 3 or more stages. GLM-5.3 does not start
+read in the model's code at the pinned tags. A pipeline that starts but gives wrong output counts as not starting. On
+vLLM GLM-5.3-Flash has none (its later stages get no buffers) and Gemma-4-E4B two stages at most; GLM-5.3 does not start
 on SGLang; gpt-oss and DeepSeek-V4-Pro are ok on both. A pipeline layout whose `p:pp` is not "ok", or of a model the
 matrix does not know ("pipeline parallelism not verified for this model"), is never chosen over a verified layout: it
 is ranked after every verified one and carries the caution.

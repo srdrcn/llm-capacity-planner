@@ -220,7 +220,7 @@ none reliable — the user count is not precise enough to decide. The estimate, 
 - NVIDIA GPUs only: 24 card models from RTX 3090 to B300, each value with its NVIDIA source, or marked "derived" with how (the GB200 / GB300 NVL72 racks are in the data but not planned).
 - Speed is calibrated on one reference GPU and on public benchmarks; other GPUs, model types and SGLang carry wider ranges, always shown.
 - Expert parallelism, speculative decoding and a model split across servers are not modelled (independent servers, each with its own copy, are); Mistral-format checkpoints (params.json without config.json) are not read yet.
-- Engine behaviour is pinned to vLLM 0.31.0 and SGLang 0.5.21; newer releases may need a recalibration ([how](docs/METHODOLOGY.md#14-updating-data-and-calibration)).
+- The command's speeds were measured with vLLM 0.31.0 and SGLang 0.5.21, and which model starts on which card follows vLLM 0.36.0 and SGLang 0.5.21; newer releases may need a recalibration ([how](docs/METHODOLOGY.md#14-updating-data-and-calibration)).
 
 ## How it works
 

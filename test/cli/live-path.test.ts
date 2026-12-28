@@ -12,11 +12,13 @@ interface Json {
 }
 
 describe('the command on the built-in models', { timeout: 120_000 }, () => {
-  it('reads the matrix for the exact checkpoint: Gemma-4-E4B is never split into vLLM pipeline stages (wrong output)', async () => {
-    const r = await runCli(['google/gemma-4-E4B-it', '--gpu', 'rtx-4090', '--json', 'g.json'], cache.dir);
+  it('reads the matrix for the exact checkpoint: GLM-5.3-Flash is never split into vLLM pipeline stages', async () => {
+    const r = await runCli(['zai-org/GLM-5.3-Flash', '--tokens', '128k', '--gpu', 'h200-nvl', '--json', 'g.json'], cache.dir);
     expect(r.code).toBe(0);
     const json = JSON.parse(r.written['g.json'] as string) as Json;
-    expect(json.rows.filter((x) => x.pp > 1).every((x) => x.verdict === 'no-start')).toBe(true);
+    const split = json.rows.filter((x) => x.pp > 1);
+    expect(split.length).toBeGreaterThan(0);
+    expect(split.every((x) => x.verdict === 'no-start')).toBe(true);
     expect(json.fit?.figures.pp ?? 1).toBe(1);
   });
 
@@ -27,11 +29,11 @@ describe('the command on the built-in models', { timeout: 120_000 }, () => {
     expect(r.text).not.toMatch(/Caution: it is at the limit of memory: it fits only if the engine's fixed costs/);
   });
 
-  it('shows why a pipeline layout is refused, with the documented workaround, in every layout listed', async () => {
-    const r = await runCli(['zai-org/GLM-5.3', '--tokens', '128k', '--gpu', 'h200-nvl', '--all-hw'], cache.dir);
+  it('shows why a pipeline layout is refused, in every layout listed', async () => {
+    const r = await runCli(['zai-org/GLM-5.3-Flash', '--tokens', '128k', '--gpu', 'h200-nvl', '--all-hw'], cache.dir);
     expect(r.code).toBe(0);
     expect(r.text).toMatch(/split in 2 stages of 4\) +engine does not start \(\d+\)/);
-    expect(r.text).toContain('Workaround: VLLM_PP_LAYER_PARTITION=38,40');
+    expect(r.text).toContain('make_empty_intermediate_tensors');
   });
 
   it('one closest layout everywhere: the summary names the one the headline does (GLM-5.3 at 1M for 200 users)', async () => {
@@ -43,12 +45,11 @@ describe('the command on the built-in models', { timeout: 120_000 }, () => {
     expect(closest).toBe(named);
   });
 
-  it("each workaround stays on its own rule: Gemma-4-E4B's pipeline bug is not followed by the fp8 KV cache's workaround", async () => {
-    const r = await runCli(['google/gemma-4-E4B-it', '--gpu', 'rtx-4090', '--no-color'], cache.dir);
+  it('a refusal carries the documented workaround of its own rule: Phi-4 vision needs a revision of its repository', async () => {
+    const r = await runCli(['microsoft/Phi-4-reasoning-vision-15B', '--gpu', 'rtx-4090', '--no-color'], cache.dir);
     expect(r.code).toBe(0);
-    const pp = r.text.replace(/\s+/g, ' ').match(/Pipeline parallelism does not work.*?\(source: \S+\)/)?.[0];
-    expect(pp).toBeDefined();
-    expect(pp).not.toContain('TRITON_ATTN');
+    const why = /the engine does not start \(.*?\(source: \S+\)/.exec(r.text.replace(/\s+/g, ' '))?.[0];
+    expect(why).toContain('Workaround: --revision refs/pr/8 --trust-remote-code');
   });
 
   it('no recommendation on figures marked "do not plan", and pipeline stages said in the summary', async () => {

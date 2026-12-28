@@ -66,19 +66,19 @@ describe('planLayout: verdicts (Qwen3-8B BF16, vLLM)', () => {
   it('a model the engine does not start on the card: impossibile, no speed, the memory verdict kept apart', () => {
     // Qwen3-8B's tensors read as DeepSeek-V4.1-Flash's checkpoint: the compatibility matrix decides by repo.
     const dsv41 = { ...qwen, repo: 'deepseek-ai/DeepSeek-V4.1-Flash' };
-    const r = planLayout(dsv41, at('rtx-5090-32gb'), vllm());
+    const r = planLayout(dsv41, at('l40s-48gb'), vllm());
     expect(r.compat?.status).toBe('does-not-start');
     expect(r.verdict).toBe('impossible');
     expect(r.memoryVerdict).toBe('fits');
     expect(r.capacity).toBeUndefined();
     expect(r.check.blockers).toHaveLength(1);
-    expect(r.check.blockers[0]).toMatch(/^does not start with vLLM 0\.31\.0 on this card: On sm120, /);
+    expect(r.check.blockers[0]).toMatch(/^does not start with vLLM \d+\.\d+\.\d+ on this card: DeepSeek V4\/V4\.1 outside CC 12\.x /);
     // On Hopper it starts on Linux (with weight-only MXFP4 experts) but not under WSL 2.
     const h100 = planLayout(dsv41, at('h100-sxm5-80gb'), vllm());
     expect([h100.compat?.status, h100.verdict, h100.check.blockers]).toEqual(['partial', 'fits', []]);
     const wsl = planLayout(dsv41, at('h100-sxm5-80gb'), vllm(40_960, { platform: 'windows-wsl' }));
     expect(wsl.verdict).toBe('impossible');
-    expect(wsl.check.blockers[0]).toMatch(/^does not start with vLLM 0\.31\.0 on this card under Windows \/ WSL 2: /);
+    expect(wsl.check.blockers[0]).toMatch(/^does not start with vLLM \d+\.\d+\.\d+ on this card under Windows \/ WSL 2: /);
   });
 
   it('sparse attention beyond 128K tokens: it fits only with room for the transient buffer left on each GPU', () => {
@@ -112,12 +112,12 @@ describe('planLayout: verdicts (Qwen3-8B BF16, vLLM)', () => {
   });
 
   it('the matrix by architecture class when the repo is not in it; nothing when the model is not in it', () => {
-    // DeepSeek-V4.1 in a format the catalog lacks (BF16): no catalog checkpoint starts on sm120, so neither does this one.
+    // DeepSeek-V4.1 in a format the catalog lacks (BF16): no catalog checkpoint starts on Ada, so neither does this one.
     const byClass = { ...qwen, parallel: { ...qwen.parallel, architecture: 'DeepseekV41ForCausalLM' } };
-    const sm120 = planLayout(byClass, at('rtx-5090-32gb'), vllm());
-    expect([sm120.compat?.status, sm120.compat?.repo, sm120.verdict, sm120.memoryVerdict]).toEqual(['does-not-start', null, 'impossible', 'fits']);
-    expect(sm120.compat?.reason).toMatch(/^no checkpoint of deepseek-v4-1-flash in the catalog starts: .*sm120/);
-    expect(planLayout(byClass, at('rtx-5090-32gb'), vllm(40_960, { platform: 'windows-wsl' })).compat?.status).toBe('does-not-start');
+    const ada = planLayout(byClass, at('l40s-48gb'), vllm());
+    expect([ada.compat?.status, ada.compat?.repo, ada.verdict, ada.memoryVerdict]).toEqual(['does-not-start', null, 'impossible', 'fits']);
+    expect(ada.compat?.reason).toMatch(/^no checkpoint of deepseek-v4-1-flash in the catalog starts: .*FlashMLA/);
+    expect(planLayout(byClass, at('l40s-48gb'), vllm(40_960, { platform: 'windows-wsl' })).compat?.status).toBe('does-not-start');
     // On Hopper some checkpoint starts: the unknown format stays unknown.
     expect(planLayout(byClass, at('h100-sxm5-80gb'), vllm()).compat?.status).toBe('unknown');
     // A class whose catalog format matches is answered directly.
@@ -345,14 +345,15 @@ describe('pipeline layouts and the engine', () => {
   const as = (repo: string) => ({ ...qwen, repo });
   const h200 = (tp: number, pp: number) => ({ gpu: gpu('h200-sxm-141gb'), count: tp * pp, tp, pp });
   it('a pipeline the engine refuses, or runs with wrong output, does not start; a partial one is never chosen over TP', () => {
-    // GLM-5.3: SGLang crashes at start; vLLM reads stale top-k indices at a stage boundary (wrong output).
+    // GLM-5.3 crashes at start with SGLang and runs with vLLM; GLM-5.3-Flash has no pipeline path in vLLM.
     expect(planLayout(as('zai-org/GLM-5.3'), h200(4, 2), vllm(32_768, { engine: 'sglang' })).verdict).toBe('impossible');
-    expect(planLayout(as('zai-org/GLM-5.3'), h200(4, 2), vllm(32_768)).verdict).toBe('impossible');
-    // MiniMax-M3 on vLLM: partial (an open start-up issue on SM100).
-    const v = planLayout(as('MiniMaxAI/MiniMax-M3'), h200(4, 2), vllm(32_768));
+    expect(planLayout(as('zai-org/GLM-5.3'), h200(4, 2), vllm(32_768)).verdict).not.toBe('impossible');
+    expect(planLayout(as('zai-org/GLM-5.3-Flash'), h200(4, 2), vllm(32_768)).verdict).toBe('impossible');
+    // Gemma-4-E4B on vLLM: partial (two stages at most).
+    const v = planLayout(as('google/gemma-4-E4B-it'), h200(4, 2), vllm(32_768));
     expect(v.compat?.details.find((d) => d.feature === 'p:pp')?.status).toBe('partial');
     expect(pipelineUnverified(v)).toBe(1);
-    const tp = planLayout(as('MiniMaxAI/MiniMax-M3'), h200(8, 1), vllm(32_768));
+    const tp = planLayout(as('google/gemma-4-E4B-it'), h200(8, 1), vllm(32_768));
     expect([tp.compat?.details.some((d) => d.feature === 'p:pp'), pipelineUnverified(tp)]).toEqual([false, 0]);
     // Ranked: the verified TP layout first, whatever the users of the partial pipeline.
     expect(rankRows([v, tp])[0]).toBe(tp);

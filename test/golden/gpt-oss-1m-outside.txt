@@ -58,26 +58,26 @@ that layout serves.
 (1) nobody is guaranteed 20 tok/s of writing, even with 4 GPUs in one server
 (2) TP 2 on cards without NVLink or P2P: every all-reduce goes through CPU memory over PCIe (slower; needs x16 slots and
     an adequate power supply)
-(3) partly supported: On SM12x the gpt-oss selector keeps only BF16-activation backends: TRTLLM (SM10x), OAI Triton (CC
-    < 11.0, SM120 explicitly excluded) and FlashInfer CUTLASS BF16 (SM90 only) all fail, so MarlinExperts (weight-only
-    MXFP4) serves the experts. Workaround: --moe-backend b12x after pip install vllm[b12x] selects the native SM12x B12X
-    MXFP4 MoE kernels (code path verified; not verified at runtime). FA2 does not support fp8 KV, so vLLM selects
-    another attention backend (FLASHINFER for most models, with Q in bf16). There are open bugs on this path: with pip
-    and no nvcc, FlashInfer is selected but does not compile (crash 'Could not find nvcc'), and with checkpoints that
-    have q_scale the output is wrong. Workaround: --attention-backend TRITON_ATTN. In v0.31.0 the OAI Triton MoE
-    excludes SM120 and the FlashInfer CUTLASS MXFP4 BF16 path is SM90-only, so the gpt-oss experts run on Marlin
-    (weight-only MXFP4, BF16 compute). Attention runs on a sink-capable backend (Triton). (source:
-    https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/model_executor/layers/fused_moe/oracle/mxfp4.py#L467-L483)
+(3) partly supported: On SM12x the gpt-oss selector keeps only BF16-activation backends: TRT-LLM (SM10x) and FlashInfer
+    CUTLASS BF16 (SM90) do not serve this family, and the OAI Triton kernels, which run on SM12x since vLLM 0.32, are
+    ordered after Marlin because Marlin prefills about 10% faster there. MarlinExperts (weight-only MXFP4) serves the
+    experts. Workaround: --moe-backend b12x selects the native SM12x MXFP4 MoE kernels of FlashInfer 0.7.2 and newer
+    (not verified at runtime). The gpt-oss experts run on Marlin (weight-only MXFP4, BF16 compute): the FlashInfer
+    CUTLASS MXFP4 BF16 path is SM90-only and vLLM orders the OAI Triton kernels after Marlin on SM12x. Attention runs on
+    a sink-capable backend (Triton). (source:
+    https://github.com/vllm-project/vllm/blob/v0.36.0/vllm/model_executor/layers/fused_moe/oracle/mxfp4.py#L749-L765)
 (4) beyond the model's maximum context (131,072 tokens): the engine needs a RoPE / YaRN override, speed not reliable
 (5) pipeline speed not measured: no run with pipeline stages was measured, so the speed and user ranges are widened by
     half
 (6) near saturation: reading prompts takes 92% of the GPU time, larger error
 (7) NVLink connects only 2 of these cards: each TP 2 group stays on NVLink, the 2 pipeline stages talk over PCIe
-(8) partly supported: gpt-oss MXFP4 experts: TRTLLM is SM10x-only, the OAI Triton kernel is gated to 9.0 <= CC < 11.0
-    and FlashInfer CUTLASS BF16 to SM90, so MarlinExperts (weight-only MXFP4) is used. FlashAttention rejects attention
-    sinks below CC 9.0, so attention falls back to TRITON_ATTN, which supports sinks (for gpt-oss it takes the place of
-    the FLASHINFER backend that the fp8 KV cache note names for most models). (source:
-    https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/model_executor/layers/fused_moe/oracle/mxfp4.py#L342-L363)
+(8) partly supported: gpt-oss MXFP4 experts: TRTLLM is SM10x-only, the OAI Triton kernel needs CC >= 9.0 and FlashInfer
+    CUTLASS BF16 is for SM90, so MarlinExperts (weight-only MXFP4) is used. FlashAttention 2 does not read an FP8 KV
+    cache, so vLLM selects another attention backend than usual on these cards (FLASHINFER for most models, with queries
+    in BF16, otherwise the slower Triton kernel). FlashAttention rejects attention sinks below CC 9.0, so attention
+    falls back to TRITON_ATTN, which supports sinks (for gpt-oss it takes the place of the FLASHINFER backend that the
+    fp8 KV cache note names for most models). (source:
+    https://github.com/vllm-project/vllm/blob/v0.36.0/vllm/model_executor/layers/fused_moe/oracle/mxfp4.py#L424-L445)
 (9) near saturation: reading prompts takes 93% of the GPU time, larger error
 (10) near saturation: reading prompts takes 87% of the GPU time, larger error
 (11) nobody is guaranteed 20 tok/s of writing, even with 8 GPUs in one server

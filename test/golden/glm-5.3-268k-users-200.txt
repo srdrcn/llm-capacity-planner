@@ -25,32 +25,32 @@ Model description from built-in data (YYYY-MM-DD) — weights not downloaded; --
 
 Per card: the layout with the fewest GPUs in total that serves 200 users (10% active ≈ 20 concurrent requests), and the
 servers it takes; users are per server.
-  Card                 Verdict              GPUs     Servers  Memory per GPU                 Users     Users
-                                                      needed  (GiB)                   (guaranteed)  (likely)
-  RTX 3090             does not fit         -                 with 4: 193.8 of 23.6
-  RTX 4090             does not fit         -                 with 4: 193.8 of 23.5
-  RTX 5080             does not fit         -                 with 4: 195.6 of 15.4
-  RTX 5090             does not fit         -                 with 4: 195.6 of 31.3
-  RTX A6000            does not fit         -                 with 4: 193.8 of 47.4
-  RTX 6000 Ada         does not fit         -                 with 4: 193.8 of 47.4
-  RTX PRO 6000 WS      does not fit         -                 with 4: 199.6 of 95.6
-  RTX PRO 6000 Max-Q   does not fit         -                 with 4: 199.6 of 94.9
-  RTX PRO 6000 Server  does not fit         -                 with 8: 111.5 of 94.9
-  L4                   does not fit         -                 with 8: 100.7 of 22
-  L40S                 does not fit         -                 with 8: 100.7 of 44.5
-  A100 40GB PCIe       does not fit         -                 with 8: 100.7 of 39.4
-  A100 40GB SXM4       does not fit         -                 with 8: 100.7 of 39.4
-  A100 80GB PCIe       does not fit         -                 with 8: 104.7 of 79.1
-  A100 80GB SXM4       does not fit         -                 with 8: 104.7 of 79.3
-  H100 PCIe 80GB       does not fit         -                 with 8: 111.5 of 79.1
-  H100 SXM5 80GB       does not fit         -                 with 8: 111.5 of 79.1
-  H100 NVL 94GB        does not fit         -                 with 8: 111.5 of 93.1
-  GH200 96GB           does not fit         -                 with 2: 376.0 of 95
-  GH200 144GB          does not fit         -                 with 2: 376.0 of 142.5
-  H200 SXM 141GB       at the limit (1,2)   8 (1×8)           111.5 of 139.7                    10        20
-  H200 NVL 141GB       limit, slow (3,4,2)  8 (1×8)           111.5 of 139.4                     0        10
-  B200 SXM             fits (2)             8 (1×8)        7  116.8 of 178.3                    30        50
-  B300 SXM             fits (2)             8 (2×4)        5  205.0 of 267.7                    40        80
+  Card                 Verdict                 GPUs               Servers  Memory per GPU                 Users     Users
+                                                                   needed  (GiB)                   (guaranteed)  (likely)
+  RTX 3090             does not fit            -                           with 4: 193.8 of 23.6
+  RTX 4090             does not fit            -                           with 4: 193.8 of 23.5
+  RTX 5080             does not fit            -                           with 4: 193.8 of 15.4
+  RTX 5090             does not fit            -                           with 4: 193.8 of 31.3
+  RTX A6000            does not fit            -                           with 4: 193.8 of 47.4
+  RTX 6000 Ada         does not fit            -                           with 4: 193.8 of 47.4
+  RTX PRO 6000 WS      does not fit            -                           with 4: 197.9 of 95.6
+  RTX PRO 6000 Max-Q   does not fit            -                           with 4: 197.9 of 94.9
+  RTX PRO 6000 Server  does not fit            -                           with 8: 104.7 of 94.9
+  L4                   does not fit            -                           with 8: 100.7 of 22
+  L40S                 does not fit            -                           with 8: 100.7 of 44.5
+  A100 40GB PCIe       does not fit            -                           with 8: 100.7 of 39.4
+  A100 40GB SXM4       does not fit            -                           with 8: 100.7 of 39.4
+  A100 80GB PCIe       does not fit            -                           with 8: 104.7 of 79.1
+  A100 80GB SXM4       does not fit            -                           with 8: 104.7 of 79.3
+  H100 PCIe 80GB       does not fit            -                           with 8: 104.7 of 79.1
+  H100 SXM5 80GB       does not fit            -                           with 8: 104.7 of 79.1
+  H100 NVL 94GB        does not fit            -                           with 8: 104.7 of 93.1
+  GH200 96GB           does not fit            -                           with 2: 376.0 of 95
+  GH200 144GB          does not fit            -                           with 2: 376.0 of 142.5
+  H200 SXM 141GB       at the limit (1,2,3)    8 (4 stages of 2)           104.7 of 139.7                    10        30
+  H200 NVL 141GB       at the limit (1,4,2,3)  8 (4 stages of 2)           104.7 of 139.4                    10        30
+  B200 SXM             fits (2)                8 (1×8)                  7  116.8 of 178.3                    30        50
+  B300 SXM             fits (2)                8 (2×4)                  5  205.0 of 267.7                    40        80
   guaranteed = holds even if the real speed is at the low end of the estimate; likely = at the central estimate.
   GPUs: "4 (1 model on 4)" or "4 (1×4)" = one copy of the model split across 4 GPUs that work together on every token
   (tensor parallel, TP); "8 (2 copies × 4)" or "8 (2×4)" = 2 independent copies, each on 4 GPUs and serving its own
@@ -63,9 +63,9 @@ servers it takes; users are per server.
     reads a long prompt (seen on the reference GPU)
 (2) sparse attention beyond 128K tokens: reading a 262K prompt, vLLM 0.31 used about 21 GiB more GPU memory than it had
     profiled on the reference GPU; a layout "fits" only with that much room left on each GPU, else it is at the limit
-(3) at the limit: the request fits, but not the 21 GiB per GPU that sparse attention needs beyond 128K tokens while it
-    reads a long prompt (seen on the reference GPU); and nobody is guaranteed 20 tok/s of writing
-(4) 8 GPUs in one group, but NVLink connects only 4 of these cards: the group talks over PCIe (slower)
+(3) pipeline speed not measured: no run with pipeline stages was measured, so the speed and user ranges are widened by
+    half
+(4) NVLink connects only 4 of these cards: each TP 2 group stays on NVLink, the 4 pipeline stages talk over PCIe
 
 Memory per GPU with one request of 268k tokens (≈ 210,000 words ≈ 410 pages): the model's weights and its conversation
 memory (KV cache) are computed exactly, the engine's fixed costs are estimated. Margin = room left for more
@@ -80,5 +80,6 @@ concurrent client: 5 subagents count as 5 users. Agents are usually active all t
 Accuracy: exact = computed; measured = this model on this card; calibrated = fitted on measurements of this card or of
 the same model type (N points); estimated = calibrated on other cards, not verified, or extrapolated; not precise enough
 to decide = ±50% or more, or a case not covered.
-Speed basis (vLLM 0.31.0) of the cards shown: estimated: mla FP8 not verified with vLLM, vLLM 0.31.0 (43 points).
+Speed basis (vLLM 0.31.0) of the cards shown: estimated: mla FP8 not verified with vLLM; pipeline speed not measured,
+vLLM 0.31.0 (43 points); estimated: mla FP8 not verified with vLLM, vLLM 0.31.0 (43 points).
 Weights: exact as the sum of the tensors; for FP8 × MLA vLLM measured up to +2.6% more, counted in the fixed costs.
