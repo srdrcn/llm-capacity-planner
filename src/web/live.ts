@@ -126,7 +126,7 @@ export function liveData(get: typeof fetch, sources: readonly ModelSource[], fil
 
   return {
     cards,
-    suggestions: refreshed(async () => suggest(sources, (await recipes.get())?.ids, now()), 6 * HOUR, now),
+    suggestions: refreshed(async () => suggest(sources, (await recipes.get())?.ids, now()), (value) => (value.partly.length ? HOUR : 6 * HOUR), now),
     engine: refreshed(
       () => readEngine(get).catch(() => undefined),
       (value) => (value?.kinds === undefined ? HOUR : DAY),

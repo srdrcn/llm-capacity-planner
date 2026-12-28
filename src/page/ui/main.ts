@@ -229,12 +229,14 @@ slide.oninput = () => change({ people: Math.max(1, slid(Number(slide.value))) })
 $('ask').onsubmit = (e) => e.preventDefault();
 
 const search = $<HTMLInputElement>('words');
+/** What stays under the search while nothing is searched. */
+let standing = '';
 let typing = 0;
 let asked = 0;
 const pick = (id: string) => {
   $('found').hidden = true;
   search.value = '';
-  $('modelNote').textContent = '';
+  $('modelNote').textContent = standing;
   change({ model: id });
 };
 search.oninput = () => {
@@ -250,7 +252,7 @@ search.oninput = () => {
     const all = [...exact, ...(list ?? [])];
     $('found').hidden = all.length === 0;
     show($('found'), all.map((m) => h('li', {}, h('button', { type: 'button', onclick: () => pick(m.id) }, m.id, m.paramsB ? h('small', {}, parameters(m.paramsB)) : undefined))));
-    $('modelNote').textContent = all.length ? '' : list ? 'Bu adla bir model bulunamadı.' : 'Arama kaynağına şu an ulaşılamıyor.';
+    $('modelNote').textContent = all.length ? standing : list ? 'Bu adla bir model bulunamadı.' : 'Arama kaynağına şu an ulaşılamıyor.';
   }, 350);
 };
 
@@ -504,7 +506,8 @@ if (state.model) void read();
 suggestions().then(
   (s) => {
     app.suggestions = s;
-    $('modelNote').textContent = '';
+    if (s.partly.length) standing = `${s.partly.join(' ve ')} şu an tam cevap vermiyor: liste eksik olabilir. Bir saat içinde yeniden denenir.`;
+    $('modelNote').textContent = standing;
     rules(s);
     if (!state.model) change({ model: (s.downloaded.find((m) => !m.unreadable) ?? s.downloaded[0] as Proposed).id });
     else schedule();

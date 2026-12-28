@@ -19,7 +19,7 @@ const SAMPLES: Record<string, Sample> = { 'Qwen/Qwen3.5-9B': 'qwen3.5-9b', 'open
 const listed = (id: string, paramsB: number) => ({ id, license: 'apache-2.0', paramsB, createdAt: '2026-02-27T00:00:00Z', popularity: 1000 });
 const [NINE, OSS_MODEL, GLM] = [listed('Qwen/Qwen3.5-9B', 9), listed('openai/gpt-oss-120b', 117), listed('zai-org/GLM-5', 744)];
 const NOTHING = { count: 0, most: [] };
-const SUGGESTED: Suggestions = { sources: ['ModelScope', 'Hugging Face'], tried: true, leftOut: { old: { count: 268, most: ['openai/gpt-oss-20b'] }, untried: { count: 1, most: ['lab/New-9B'] }, other: NOTHING, copy: NOTHING, small: NOTHING, replaced: NOTHING }, readAt: '2026-12-28T06:00:00Z', downloaded: [OSS_MODEL, NINE, GLM], newest: [GLM, ...['a', 'b', 'c', 'd'].map((x) => listed(`lab/${x}-30B`, 30)), NINE] };
+const SUGGESTED: Suggestions = { sources: ['ModelScope', 'Hugging Face'], partly: ['ModelScope'], tried: true, leftOut: { old: { count: 268, most: ['openai/gpt-oss-20b'] }, untried: { count: 1, most: ['lab/New-9B'] }, other: NOTHING, copy: NOTHING, small: NOTHING, replaced: NOTHING }, readAt: '2026-12-28T06:00:00Z', downloaded: [OSS_MODEL, NINE, GLM], newest: [GLM, ...['a', 'b', 'c', 'd'].map((x) => listed(`lab/${x}-30B`, 30)), NINE] };
 const STATUS: Status = {
   models: ['ModelScope', 'Hugging Face'],
   cards: { count: 32, readAt: '2026-12-28T06:00:00Z' },
@@ -119,6 +119,7 @@ describe.skipIf(!chromePath)('the page in a browser', () => {
     await tab.click('#modelRules summary');
     const said = await tab.run<string>("document.querySelector('#modelRules').innerText");
     expect(said).toContain('ModelScope ve Hugging Face');
+    expect(await tab.run('document.querySelector("#modelNote").innerText')).toContain('ModelScope şu an tam cevap vermiyor: liste eksik olabilir');
     expect(said).toContain('Bir yıldan eski (268): gpt-oss-20b…');
     expect(said).toContain('vLLM ekibi denememiş (1): New-9B.');
     expect(said).not.toContain('Başkasının');

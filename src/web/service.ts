@@ -12,7 +12,7 @@ import compatJson from '../../data/compat.json';
 import { findHfToken } from '../cli/hf-token';
 import { cachedFetch, defaultCacheDir } from '../cli/http-cache';
 import { plan, type PlanResult } from './api';
-import { search } from './discover';
+import { search, type Suggestions } from './discover';
 import { liveData } from './live';
 import { modelAnswer, type ModelResult, type Problem } from './model';
 import { modelSources, type ModelSource } from './sources';
@@ -45,8 +45,10 @@ const CACHE = { maxAgeMs: 6 * HOUR, stale: false };
 /** The same question is computed once an hour. */
 const ANSWER_MS = HOUR;
 const ANSWERS = 50;
-/** Models of each list worked out before anybody asks. */
+/** Models of each list worked out at the start, the others when nobody asks anything. */
 const READ_AHEAD = 3;
+/** A proposed model that could not be worked out is tried again after this long. */
+const AGAIN_MS = 10 * 60 * 1000;
 /** Nobody asking for this long: time for the upkeep. */
 const QUIET_MS = 60 * 1000;
 
@@ -100,6 +102,20 @@ export function service({ env, fetch: get, platform, now = Date.now }: ServiceDe
     return value;
   };
 
+  /** A model on every card. */
+  const modelOf = async (id: string): Promise<ModelResult> => {
+    const [cards, engine] = await Promise.all([fromLive('cards', live.cards.get()), live.engine.get()]);
+    return once<ModelResult>(`model ${id}`, () => modelAnswer(id, { sources, cards, engine, kernels: live.kernels(), files, recipe: (names) => live.recipe(names) }));
+  };
+
+  /** When a proposed model is to be worked out again: the first visitor who picks a large one would wait a minute for its files. */
+  const due = new Map<string, number>();
+  const prepare = async (id: string): Promise<void> => {
+    const ok = await modelOf(id).then((r) => r.ok, () => false);
+    due.set(id, now() + (ok ? CACHE.maxAgeMs : AGAIN_MS));
+  };
+  const proposed = ({ downloaded, newest }: Suggestions, ofEach?: number) => new Set([...downloaded.slice(0, ofEach), ...newest.slice(0, ofEach)].flatMap((m) => (m.unreadable ? [] : [m.id])));
+
   const read = async (url: URL): Promise<Reply> => {
     switch (url.pathname) {
       case '/api/gpus':
@@ -109,9 +125,7 @@ export function service({ env, fetch: get, platform, now = Date.now }: ServiceDe
         return { status: 200, body: await fromLive<unknown>('models', words ? search(sources, words) : live.suggestions.get()) };
       }
       case '/api/model': {
-        const id = url.searchParams.get('id')?.trim() ?? '';
-        const [cards, engine] = await Promise.all([fromLive('cards', live.cards.get()), live.engine.get()]);
-        const r = await once<ModelResult>(`model ${id}`, () => modelAnswer(id, { sources, cards, engine, kernels: live.kernels(), files, recipe: (names) => live.recipe(names) }));
+        const r = await modelOf(url.searchParams.get('id')?.trim() ?? '');
         return r.ok ? { status: 200, body: r.answer } : { status: STATUS[r.problem], body: { problem: r.problem, error: r.detail } };
       }
       case '/api/status': {
@@ -166,12 +180,17 @@ export function service({ env, fetch: get, platform, now = Date.now }: ServiceDe
       say(`suggestions: ${models.status === 'fulfilled' ? 'read' : String(models.reason)}`);
       if (models.status === 'rejected') return;
       // The models the page proposes, one at a time.
-      const { downloaded, newest } = models.value;
-      for (const id of new Set([...downloaded.slice(0, READ_AHEAD), ...newest.slice(0, READ_AHEAD)].flatMap((m) => (m.unreadable ? [] : [m.id])))) await this.answer('GET', `/api/model?id=${encodeURIComponent(id)}`);
+      for (const id of proposed(models.value, READ_AHEAD)) await prepare(id);
       say('proposed models read');
     },
     async upkeep() {
-      while (running === 0 && now() - askedAt >= QUIET_MS && (await live.upkeep()));
+      const quiet = () => running === 0 && now() - askedAt >= QUIET_MS;
+      while (quiet() && (await live.upkeep()));
+      const lists = live.suggestions.peek()?.value;
+      for (const id of lists ? proposed(lists) : []) {
+        if (!quiet()) return;
+        if (now() >= (due.get(id) ?? 0)) await prepare(id);
+      }
     },
   };
 }

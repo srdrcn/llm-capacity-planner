@@ -6,7 +6,7 @@
  * rule, so that the page can show it.
  */
 import { nameOf } from '../hub/modelscope';
-import { firstAnswer, type FoundModel, type ModelSource } from './sources';
+import { firstAnswer, type FoundModel, type ModelQuery, type ModelSource } from './sources';
 
 /** Not a model to talk to, or one with its safety training removed. */
 const EXCLUDED = /(^|[-_.])(base|embedding|reranker|rerank|reward|guard|ocr|asr|tts|audio|image|edit|omni|abliterated|obliterated|uncensored|unbound|heretic|nsfw|diffusion|math|prover|distill)([-_.\d]|$)/i;
@@ -33,6 +33,8 @@ export type Proposed = FoundModel & { unreadable?: true };
 export interface Suggestions extends Record<Order, Proposed[]> {
   /** The sites that answered. */
   sources: string[];
+  /** The sites that did not, or not to everything: models may be missing. */
+  partly: string[];
   readAt: string;
   /** Whether the list of vLLM's team could be read; without it only the downloads speak for a model. */
   tried: boolean;
@@ -152,18 +154,26 @@ async function unreadable(sources: readonly ModelSource[], id: string): Promise<
   return answers.every((status) => status === 404);
 }
 
-/** Reads the listings (text models and those that also see images: most new ones) and picks. A site, or a listing of one, that does not answer is left out. */
+/** Reads the listings (text models and those that also see images: most new ones) and picks. A listing that does not come is asked for once more, after the others; what is still missing is told. */
 export async function suggest(sources: readonly ModelSource[], tried?: readonly string[], now: number = Date.now()): Promise<Suggestions> {
   const queries = (['text-generation', 'image-text-to-text'] as const).flatMap((task) => (['default', 'downloads'] as const).map((sort) => ({ task, sort, limit: 200 })));
   let failure: unknown;
-  const missing = (e: unknown): FoundModel[] => ((failure = e), []);
-  const sites = await Promise.all(sources.map(async (s) => ({ name: s.name, listed: (await Promise.all(queries.map((q) => s.list(q).catch(missing)))).flat() })));
+  const site = async (s: ModelSource) => {
+    const first = await Promise.allSettled(queries.map((q) => s.list(q)));
+    const listed = first.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+    let whole = true;
+    for (const [i, r] of first.entries()) {
+      if (r.status === 'rejected') listed.push(...(await s.list(queries[i] as ModelQuery).catch((e: unknown) => ((failure = e), (whole = false), []))));
+    }
+    return { name: s.name, listed, whole };
+  };
+  const sites = await Promise.all(sources.map(site));
   const picked = pick(sites.map((s) => s.listed), tried, now);
   if (picked.newest.length === 0) throw failure ?? new Error('no model listing had a usable model');
   const shown = [...new Set([...picked.downloaded, ...picked.newest].map((m) => m.id))];
   const not = new Set((await Promise.all(shown.map(async (id) => ((await unreadable(sources, id)) ? [id] : [])))).flat());
   const marked = (models: FoundModel[]): Proposed[] => models.map((m) => (not.has(m.id) ? { ...m, unreadable: true } : m));
-  return { sources: sites.filter((s) => s.listed.length > 0).map((s) => s.name), readAt: new Date(now).toISOString(), tried: tried !== undefined, leftOut: picked.leftOut, downloaded: marked(picked.downloaded), newest: marked(picked.newest) };
+  return { sources: sites.filter((s) => s.listed.length > 0).map((s) => s.name), partly: sites.filter((s) => !s.whole).map((s) => s.name), readAt: new Date(now).toISOString(), tried: tried !== undefined, leftOut: picked.leftOut, downloaded: marked(picked.downloaded), newest: marked(picked.newest) };
 }
 
 /** Models matching what the user types, in the site's order. */

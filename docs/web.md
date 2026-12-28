@@ -62,7 +62,9 @@ and versions other people made, models under 6 billion parameters, those that ar
 training removed, and versions their maker has replaced. **Nothing is left out without a word:** the page names the rules
 and, for each, how many models it leaves out and the most downloaded of them; all can be found by the search. A licence
 other than Apache-2.0 or MIT is no reason to leave a model out, it is marked. So is a model whose files are only in its
-maker's own layout (`params.json` instead of `config.json`), which the page cannot compute yet. When the sites do not agree on a
+maker's own layout (`params.json` instead of `config.json`), which the page cannot compute yet. A listing that does not come is asked for again;
+if it stays away the page says that models may be missing and tries within the hour. The server works out the proposed
+models while nobody asks anything, as reading the files of a large one can take it a minute. When the sites do not agree on a
 model's size the list shows none, and the computed one once the model is chosen.
 
 **Which cards are proposed** (`src/web/cards.ts`): data centre and workstation cards of NVIDIA from the Ada generation

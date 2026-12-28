@@ -32,7 +32,7 @@ const get = (async (input: string, init?: RequestInit) => {
   atOnce.most = Math.max(atOnce.most, ++atOnce.now);
   await hold;
   atOnce.now--;
-  return fakeHub({ [Q]: qwenRepo(), 'Mistral/Native-9B': { ...qwenRepo(), configStatus: 404 } }, [...listed, ...native])(url, init);
+  return fakeHub({ [Q]: qwenRepo(), 'Mistral/Native-9B': { ...qwenRepo(), configStatus: 404 }, ...Object.fromEntries(['a', 'b', 'c', 'd'].map((x) => [`Lab/${x}-9B`, { ...qwenRepo(), status: 500 }])) }, [...listed, ...native])(url, init);
 }) as unknown as typeof fetch;
 
 let folder = 0;
@@ -165,6 +165,30 @@ describe('readAhead', () => {
     expect(asked.filter((u) => u.includes('Native-9B'))).toEqual([`${HUB}/Mistral/Native-9B/resolve/main/config.json`]);
   });
 
+  it('goes on when the cards cannot be read', async () => {
+    down = /jsdelivr|unpkg/;
+    expect(await said()).toEqual(['suggestions: read', 'proposed models read']);
+    expect(asked.some((u) => u.includes('/api/models/'))).toBe(false);
+  });
+
+  it('reads the listings again within the hour when some did not come', async () => {
+    let now = START;
+    const s = make({ now: () => now });
+    const listings = async () => {
+      await s.answer('GET', '/api/models');
+      return asked.filter((u) => u.includes('/api/models?')).length;
+    };
+    down = /trendingScore/;
+    expect((await s.answer('GET', '/api/models')).body).toMatchObject({ partly: ['Hugging Face'], downloaded: [{ id: Q }] });
+    down = undefined;
+    const first = await listings();
+    now += 3_600_000;
+    const second = await listings();
+    expect(second).toBeGreaterThan(first);
+    now += 3_600_000;
+    expect(await listings()).toBe(second);
+  });
+
   it('stops at the listings when they cannot be read', async () => {
     down = /api\/models\?/;
     expect(await said()).toEqual(['suggestions: Error: no route']);
@@ -194,6 +218,32 @@ describe('upkeep', () => {
     now += 60_000;
     await s.upkeep();
     expect(looked()).toBe(2);
+  });
+
+  it('works out the proposed models beyond the first of each list, again when their files are due', async () => {
+    let now = START;
+    const s = make({ now: () => now });
+    const ids = ['a', 'b', 'c', 'd'].map((x) => `Lab/${x}-9B`);
+    native = ids.map((id, i) => ({ ...(listed[0] as (typeof listed)[0]), id, downloads: 180_000 - i }));
+    await s.readAhead(() => undefined);
+    const tried = () => ids.map((id) => asked.filter((u) => u.includes(`/api/models/${id}`)).length);
+    expect(tried().map((n) => n > 0)).toEqual([true, true, false, false]);
+    now += 60_000;
+    await s.upkeep();
+    expect(tried().map((n) => n > 0)).toEqual([true, true, true, true]);
+    // Those that failed are tried again after ten minutes, not before.
+    const then = tried();
+    await s.upkeep();
+    expect(tried()).toEqual(then);
+    now += 600_000;
+    await s.upkeep();
+    expect(tried().every((n, i) => n > (then[i] as number))).toBe(true);
+    // Somebody asks: the rest waits.
+    now += 600_000;
+    const last = tried();
+    await s.answer('GET', '/api/nothing');
+    await s.upkeep();
+    expect(tried()).toEqual(last);
   });
 
   it('waits while an answer is being worked out', async () => {

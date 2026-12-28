@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { paramsOf, pick, search, suggest } from '../../src/web/discover';
-import { firstAnswer, modelSources, type FoundModel, type ModelSource } from '../../src/web/sources';
+import { firstAnswer, modelSources, type FoundModel, type ModelQuery, type ModelSource } from '../../src/web/sources';
 
 const NOW = Date.parse('2026-12-01T00:00:00Z');
 type Answer = (url: URL, headers: Headers) => Response;
@@ -198,10 +198,20 @@ describe('suggestions', () => {
     const files = (status: number) => (() => (status ? Promise.resolve(new Response('{}', { status })) : Promise.reject(new Error('no route')))) as typeof fetch;
     const good = (name: string, status: number) => ({ ...fake(name, () => Promise.resolve([model('a/Chat-9B')])), fetch: files(status) });
     const tried = ['a/Chat-9B'];
-    expect(await suggest([{ ...down, fetch: files(0) }, fake('empty', () => Promise.resolve([])), good('good', 200)], tried, NOW)).toMatchObject({ sources: ['good'], tried: true, readAt: '2026-12-01T00:00:00.000Z', downloaded: [{ id: 'a/Chat-9B' }], newest: [{ id: 'a/Chat-9B' }] });
+    expect(await suggest([{ ...down, fetch: files(0) }, fake('empty', () => Promise.resolve([])), good('good', 200)], tried, NOW)).toMatchObject({ sources: ['good'], partly: ['down'], tried: true, readAt: '2026-12-01T00:00:00.000Z', downloaded: [{ id: 'a/Chat-9B' }], newest: [{ id: 'a/Chat-9B' }] });
     const marks = async (...status: number[]) => (await suggest(status.map((s, n) => good(`site ${n}`, s)), tried, NOW)).newest[0]!.unreadable;
     expect(await Promise.all([marks(404, 404), marks(404, 200), marks(404, 0), marks(404, 403)])).toEqual([true, undefined, undefined, undefined]);
     await expect(suggest([down])).rejects.toThrow('no route');
+    // A listing that does not come is asked for once more, and it is told when it stays away.
+    const shaky = (times: number) => ({ ...good('shaky', 200), list: (q: ModelQuery) => (q.sort === 'default' && times-- > 0 ? Promise.reject(new Error('busy')) : Promise.resolve([model(q.sort === 'default' ? 'a/New-9B' : 'a/Chat-9B')])) });
+    const both = ['a/Chat-9B', 'a/New-9B'];
+    const read = async (times: number) => {
+      const { partly, newest } = await suggest([shaky(times)], both, NOW);
+      return [partly, newest.map((m) => m.id).sort()];
+    };
+    expect(await read(0)).toEqual([[], both]);
+    expect(await read(2)).toEqual([[], both]);
+    expect(await read(4)).toEqual([['shaky'], ['a/Chat-9B']]);
     await expect(suggest([fake('empty', () => Promise.resolve([]))])).rejects.toThrow(/no model listing/);
   });
 
