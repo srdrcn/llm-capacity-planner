@@ -120,7 +120,8 @@ export function stageLayout(layout: KvLayout, pp: number): KvLayout {
   const recurrentLayers = share.at(-1) as number;
   return {
     ...layout,
-    groups: layout.groups.map((g, i) => ({ ...g, layers: share[i] as number })),
+    // A kind with too few layers for every stage is not in this one.
+    groups: layout.groups.map((g, i) => ({ ...g, layers: share[i] as number })).filter((g) => g.layers > 0),
     recurrentLayers,
     recurrentBytesPerSeq: layout.recurrentLayers > 0 ? (layout.recurrentBytesPerSeq * recurrentLayers) / layout.recurrentLayers : 0,
   };

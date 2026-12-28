@@ -1,12 +1,12 @@
 /**
  * The memory vLLM leaves for conversations on each card (its KV cache). Since vLLM 0.34 nothing has to be set for it: the
  * engine loads the weights, runs its largest step, and gives the cache whatever the card has left, less what that step
- * needed and three quarters of it once more, 1 GiB at least (v1/worker/extensible_kv_cache.py). Compared with 22 start-ups
+ * needed and three quarters of it once more, 1 GiB at least (v1/worker/extensible_kv_cache.py). Compared with 25 start-ups
  * of vLLM 0.36 on five cards in test/planner/room.test.ts.
  */
 import { schedulerDefaults, servingFixedCosts, vllmGraphSizes, type SchedulerLimits } from '../model/serving-fit';
 import type { KvLayout, ModelFactsEx } from '../model/types';
-import { tokenBytes } from '../model/vllm-kv';
+import { tokenBytes, vllmKvPlan } from '../model/vllm-kv';
 import type { WeightsPerGpu } from '../model/weights-exact';
 import type { Room } from '../sizing/simulate';
 import type { Gpu } from './hardware';
@@ -46,16 +46,24 @@ export function limitsOn(gpu: Pick<Gpu, 'name' | 'totalMiB' | 'cudaMiB'>, tp: nu
 /** What a conversation takes on one card: a part for every token it holds, and the state of recurrent layers. */
 export function conversationOf(layout: KvLayout, elem: number, tp: number): Pick<Room, 'fixed' | 'groups'> {
   const groups: Room['groups'] = [];
-  for (const g of layout.groups) {
-    const perToken = g.layers * tokenBytes(g, elem, tp, layout.latent);
-    const same = groups.find((x) => x.window === (g.window ?? null));
+  const add = (window: number | null, perToken: number) => {
+    const same = groups.find((x) => x.window === window);
     if (same) same.perToken += perToken;
-    else groups.push({ window: g.window ?? null, perToken });
+    else groups.push({ window, perToken });
+  };
+  const plan = layout.recurrentLayers > 0 ? vllmKvPlan(layout, { elem, tp, batchedTokens: 0 }) : undefined;
+  if (!plan) {
+    for (const g of layout.groups) add(g.window ?? null, g.layers * tokenBytes(g, elem, tp, layout.latent));
+    return { fixed: 0, groups };
   }
-  const s = layout.recurrentState;
-  // With prefix caching each request holds two states: the running one and the one a next turn can start from.
-  const fixed = s ? (2 * layout.recurrentLayers * (s.convElems * s.convBytes + s.ssmElems * s.ssmBytes)) / tp : 0;
-  return { fixed, groups };
+  // Blocks are as large as a state here, hundreds or thousands of tokens: the last one of a conversation is half empty.
+  let halves = 0;
+  for (const b of plan.buckets) {
+    if (b.kind === 'state') continue;
+    add(b.window ?? null, (b.groups * plan.blockBytes) / b.blockTokens);
+    halves += b.groups / 2;
+  }
+  return { fixed: plan.blockBytes * (plan.fixedBlocks + halves), groups };
 }
 
 export interface RoomOptions {

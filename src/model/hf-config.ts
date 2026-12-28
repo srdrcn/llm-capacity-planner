@@ -57,6 +57,17 @@ const list = (v: unknown): unknown[] | undefined => (Array.isArray(v) ? v : unde
 /** Layers of the stack: stated, or counted where the kind of each is listed. */
 const layerCount = (c: Json): number | undefined => num(c.num_hidden_layers) ?? num(c.n_layer) ?? num(c.num_layers) ?? list(c.layers_block_type)?.length;
 
+/**
+ * Whether a layer keeps a state instead of tokens, where config.json does not name the kind of each: Kimi lists its
+ * full-attention layers, counted from 1; Ling ends every group of layers with one, and the stack with what is left over.
+ */
+function statefulLayers(c: Json, n: number): ((i: number) => boolean) | undefined {
+  const full = list(obj(c.linear_attn_config)?.full_attn_layers);
+  if (full) return (i) => !full.includes(i + 1);
+  const group = num(c.layer_group_size);
+  return group ? (i) => (i + 1) % group !== 0 && i < n - (n % group) : undefined;
+}
+
 /** Per-layer kind from the many ways transformers configs describe hybrid / SWA stacks. */
 function layerKinds(c: Json, n: number, window: number | undefined): LayerKind[] {
   const types = list(c.layer_types) ?? list(c.layers_block_type);
@@ -64,6 +75,7 @@ function layerKinds(c: Json, n: number, window: number | undefined): LayerKind[]
   const period = num(c.attn_layer_period);
   const interval = num(c.full_attention_interval);
   const swaPattern = num(c.sliding_window_pattern);
+  const stateful = statefulLayers(c, n);
   const out: LayerKind[] = [];
   for (let i = 0; i < n; i++) {
     let kind: LayerKind = 'full';
@@ -71,6 +83,7 @@ function layerKinds(c: Json, n: number, window: number | undefined): LayerKind[]
     else if (hybrid) kind = HYBRID_KIND[hybrid[i] ?? '*'] ?? 'full';
     else if (period) kind = i % period === (num(c.attn_layer_offset) ?? 0) ? 'full' : 'recurrent';
     else if (interval) kind = (i + 1) % interval === 0 ? 'full' : 'recurrent';
+    else if (stateful) kind = stateful(i) ? 'recurrent' : 'full';
     else if (window && swaPattern) kind = i % swaPattern < swaPattern - 1 ? 'sliding' : 'full';
     out.push(kind);
   }
@@ -79,9 +92,19 @@ function layerKinds(c: Json, n: number, window: number | undefined): LayerKind[]
 
 /**
  * Recurrent state elements per layer per sequence (Mamba / Mamba2 or gated linear attention): the
- * convolution state ((kernel − 1) × conv channels) and the SSM / delta-rule state.
+ * convolution state ((kernel − 1) × conv channels) and the SSM / delta-rule state, with its bytes per value where
+ * they are the same whatever the model's.
  */
-function recurrentState(c: Json, hidden: number): { conv: number; ssm: number } {
+function recurrentState(c: Json, hidden: number): { conv: number; ssm: number; ssmBytes?: number } {
+  // Kimi Delta Attention (Kimi K3, GLM-5.3-Flash, Ling 3): Q, K and V each pass a short convolution, and the state is FP32.
+  // Ling 2.5's linear attention has the state alone.
+  const delta = obj(c.linear_attn_config);
+  const heads = num(delta?.num_heads) ?? (num(c.layer_group_size) ? num(c.num_attention_heads) : undefined);
+  if (heads) {
+    const dim = num(delta?.head_dim) ?? num(c.head_dim) ?? Math.floor(hidden / heads);
+    const kernel = num(delta?.short_conv_kernel_size) ?? num(c.short_conv_kernel_size);
+    return { ssm: heads * dim * dim, conv: kernel ? (kernel - 1) * 3 * heads * dim : 0, ...(kernel ? { ssmBytes: 4 } : {}) };
+  }
   const nv = num(c.linear_num_value_heads);
   if (nv) {
     const dk = num(c.linear_key_head_dim) ?? 128;
@@ -139,6 +162,12 @@ function searchKey(c: Json, i: number): LayerShape['index'] {
   const size = num(msa?.sparse_index_dim);
   if (!size || msa?.use_sparse_attention === false || (Array.isArray(msa?.sparse_attention_freq) && msa.sparse_attention_freq[i] === 0)) return undefined;
   return { heads: num(msa?.sparse_num_index_heads) ?? 1, size };
+}
+
+/** Rows of its own a request of a hybrid model takes: a ring where search keys are summed up a few at a time, the word table's state. */
+function ownRows(c: Json): NonNullable<KvLayout['own']> {
+  const together = num(c.indexer_compress_ratio) ?? (c.index_kpool_compress === true ? num(c.index_kpool) : undefined) ?? 1;
+  return { rings: together > 1 ? 1 : 0, states: list(c.ple_layer_ids)?.length ? 1 : 0 };
 }
 
 const DTYPE_SIZE: Record<string, number> = { float32: 4, float16: 2, bfloat16: 2 };
@@ -235,7 +264,7 @@ export function factsFromHfConfig(raw: unknown, opts: HfConfigFactsOptions = {})
     const state = recurrentState(c, hidden ?? 4096);
     // vLLM keeps the convolution state in the model dtype and the SSM state in mamba_ssm_dtype when the config sets it.
     const modelBytes = DTYPE_SIZE[str(c.torch_dtype) ?? str(c.dtype) ?? ''] ?? 2;
-    const ssmBytes = DTYPE_SIZE[str(c.mamba_ssm_dtype) ?? str(c.mamba_ssm_cache_dtype) ?? ''] ?? modelBytes;
+    const ssmBytes = state.ssmBytes ?? DTYPE_SIZE[str(c.mamba_ssm_dtype) ?? str(c.mamba_ssm_cache_dtype) ?? ''] ?? modelBytes;
     facts.kv = Array.isArray(c.compress_ratios)
       ? compressedKv(c, c.compress_ratios.slice(0, layers).map(Number), keyLength ?? 512)
       : {
@@ -244,6 +273,7 @@ export function factsFromHfConfig(raw: unknown, opts: HfConfigFactsOptions = {})
           recurrentBytesPerSeq: recurrentLayers > 0 ? recurrentLayers * (state.conv + state.ssm) * 4 : 0,
           ...(recurrentLayers > 0 ? { recurrentState: { convElems: state.conv, ssmElems: state.ssm, convBytes: modelBytes, ssmBytes } } : {}),
           ...(lora ? { latent: true } : {}),
+          ...(recurrentLayers > 0 && shapes.some((s) => s.index) ? { own: ownRows(c) } : {}),
         };
     if (swaLayers > 0) {
       set('slidingWindow', window);

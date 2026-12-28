@@ -37,6 +37,11 @@ export interface KvLayout {
    * dtype and the SSM / delta-rule state in mamba_ssm_dtype (both divided by TP).
    */
   recurrentState?: { convElems: number; ssmElems: number; convBytes: number; ssmBytes: number };
+  /**
+   * Where vLLM packs every cache of a layer stack into one row per block (vllm-kv.ts), rows a request takes for small
+   * things of its own: rings of search keys not summed up yet, and states beside the recurrent layers' (Qwen4's word table).
+   */
+  own?: { rings: number; states: number };
 }
 
 /** What config.json says about a model's shape. */

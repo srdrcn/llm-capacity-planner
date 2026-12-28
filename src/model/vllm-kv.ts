@@ -14,6 +14,9 @@
  *    concurrency it prints is pool blocks ÷ blocks per request.
  * Checked on an RTX 5090 (Qwen3.8-27B-NVFP4, 16 attention + 48 gated-delta layers): the five
  * "X GiB KV cache is needed" errors and "Maximum concurrency … 10.00x" come out exactly.
+ *
+ * A hybrid model that searches among its stored tokens (Qwen4, GLM-5.3-Flash) is laid out differently since v0.34:
+ * packedPlan.
  */
 import type { AttentionGroup, KvLayout } from './types';
 
@@ -66,12 +69,51 @@ export interface VllmKvPlan {
   bytesPerRequest: (len: number) => number;
   /** Requests of `len` tokens a pool of `bytes` holds (vLLM's "Maximum concurrency"). */
   concurrency: (bytes: number, len: number) => number;
+  /** Of those blocks, the ones a request takes whatever its length: states, rings. */
+  fixedBlocks: number;
   /** Padding layers added to even out the groups. */
   paddingLayers: number;
 }
 
 const cdiv = (a: number, b: number) => Math.ceil(a / b);
 const alignUp = (a: number, b: number) => cdiv(a, b) * b;
+
+/** Tokens a block grows by until its page holds a state: vLLM's kernels for one shared latent (MLA) read 128 at a time. */
+const blockStep = (layout: KvLayout) => (layout.latent ? 128 : VLLM_BASE_BLOCK);
+/** A request holds the state it runs on and, with prefix caching, the one a next turn can start from. */
+const stateBlocksOf = (opts: VllmKvOptions) => (opts.prefixCaching === false ? 1 : 2);
+
+/**
+ * One block is a row of pages: all layers that keep tokens, with their search keys. Rows of the same size are filled with
+ * states, as many as fit. The block is sized so that a layer's page holds a state, counting whole bytes per value even for
+ * a 4-bit cache. Checked on three cards against vLLM 0.36 (Qwen4-35B-A3B): 10 rows for a request of 4,096 tokens.
+ */
+function packedPlan(layout: KvLayout, stateBytes: number, opts: VllmKvOptions): VllmKvPlan {
+  const page = (elem: number, keys: boolean) => layout.groups.map(({ index, ...g }) => ({ layers: g.layers, bytes: tokenBytes({ ...g, ...(keys && index ? { index } : {}) }, elem, opts.tp, layout.latent) }));
+  const widest = Math.max(...page(Math.ceil(opts.elem), false).map((g) => g.bytes));
+  const step = blockStep(layout);
+  const blockTokens = step * cdiv(stateBytes, step * widest);
+  const blockBytes = blockTokens * page(opts.elem, true).reduce((a, g) => a + g.layers * g.bytes, 0);
+  const layers = layout.groups.reduce((a, g) => a + g.layers, 0);
+  const groups = Math.max(cdiv(layout.recurrentLayers, layers), cdiv(layout.recurrentLayers, Math.max(1, Math.floor(blockBytes / (blockTokens * widest)))));
+  const own = layout.own ?? { rings: 0, states: 0 };
+  const fixedBlocks = own.rings + (groups + own.states) * stateBlocksOf(opts);
+  const blocksPerRequest = (len: number) => cdiv(len, blockTokens) + fixedBlocks;
+  return {
+    pageBytes: blockTokens * widest,
+    groupSize: layers,
+    blockBytes,
+    buckets: [
+      { kind: 'full', layers, groups: 1, blockTokens },
+      { kind: 'state', layers: layout.recurrentLayers, groups, blockTokens: 1 },
+    ],
+    blocksPerRequest,
+    bytesPerRequest: (len) => blocksPerRequest(len) * blockBytes,
+    concurrency: (bytes, len) => Math.floor(bytes / blockBytes) / blocksPerRequest(len),
+    fixedBlocks,
+    paddingLayers: 0,
+  };
+}
 
 /** The plan of a model's KV cache on one GPU (module comment); undefined without any cached layer. */
 export function vllmKvPlan(layout: KvLayout, opts: VllmKvOptions): VllmKvPlan | undefined {
@@ -86,6 +128,7 @@ export function vllmKvPlan(layout: KvLayout, opts: VllmKvOptions): VllmKvPlan | 
   const rs = layout.recurrentState;
   if (layout.recurrentLayers > 0 && rs) {
     const stateBytes = (rs.convElems * rs.convBytes + rs.ssmElems * rs.ssmBytes) / opts.tp;
+    if (layout.groups.some((g) => g.index)) return packedPlan(layout, stateBytes, opts);
     buckets.push({ kind: 'state', layers: layout.recurrentLayers, perToken: 0, stateBytes, blockTokens: 1 });
   }
   if (buckets.length === 0) return undefined;
@@ -97,7 +140,7 @@ export function vllmKvPlan(layout: KvLayout, opts: VllmKvOptions): VllmKvPlan | 
   let pageBytes: number;
   if (widest === 0) pageBytes = state;
   else {
-    const base = state > 0 ? alignUp(cdiv(state, widest), VLLM_BASE_BLOCK) : VLLM_BASE_BLOCK;
+    const base = state > 0 ? alignUp(cdiv(state, widest), blockStep(layout)) : VLLM_BASE_BLOCK;
     pageBytes = base * widest;
   }
   for (const b of attention) b.blockTokens = pageBytes / b.perToken;
@@ -109,7 +152,7 @@ export function vllmKvPlan(layout: KvLayout, opts: VllmKvOptions): VllmKvPlan | 
   const plan = buckets.map((b) => ({ ...b, groups: cdiv(b.layers, groupSize) }));
   const paddingLayers = plan.reduce((a, b) => a + b.groups * groupSize - b.layers, 0);
   const blockBytes = pageBytes * groupSize;
-  const stateBlocks = opts.prefixCaching === false ? 1 : 2;
+  const stateBlocks = stateBlocksOf(opts);
 
   const blocksPerRequest = (len: number) =>
     plan.reduce((a, b) => {
@@ -127,6 +170,7 @@ export function vllmKvPlan(layout: KvLayout, opts: VllmKvOptions): VllmKvPlan | 
     blocksPerRequest,
     bytesPerRequest: (len) => blocksPerRequest(len) * blockBytes,
     concurrency: (bytes, len) => Math.floor(bytes / blockBytes) / blocksPerRequest(len),
+    fixedBlocks: plan.reduce((a, b) => a + (b.kind === 'state' ? b.groups * stateBlocks : 0), 0),
     paddingLayers,
   };
 }

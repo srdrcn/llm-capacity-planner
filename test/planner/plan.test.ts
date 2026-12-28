@@ -334,6 +334,11 @@ describe('stageLayout: the fullest pipeline stage', () => {
     const one = { groups: [group(36)], recurrentLayers: 0, recurrentBytesPerSeq: 0 };
     expect(stageLayout(one, 1)).toBe(one);
   });
+
+  it('a kind with too few layers for every stage is left out (DeepSeek V4.1: one layer with entries of its own)', () => {
+    const split = stageLayout({ groups: [group(40), { ...group(1), every: 1 }], recurrentLayers: 0, recurrentBytesPerSeq: 0 }, 4);
+    expect(split.groups).toEqual([{ ...group(40), layers: 11 }]);
+  });
 });
 
 describe('pipeline layouts and the engine', () => {

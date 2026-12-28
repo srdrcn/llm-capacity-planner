@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chatTemplateOf, factsFromHfConfig, quantFromHfConfig, safetensorsParamCount } from '../../src/model/hf-config';
 import { writeSafetensors } from '../helpers/safetensors';
@@ -131,6 +131,104 @@ describe('factsFromHfConfig', () => {
     expect(bare.kv?.recurrentBytesPerSeq).toBe(4 * (8192 * 128 + 3 * (8192 + 2 * 128)));
     const mambaInner = factsFromHfConfig({ num_hidden_layers: 2, attn_layer_period: 2, mamba_d_inner: 100, state_size: 10, mamba_n_groups: 1 });
     expect(mambaInner.kv?.recurrentBytesPerSeq).toBe(4 * (100 * 10 + 3 * (100 + 20)));
+  });
+
+  it('Kimi Delta Attention: which layers keep a state, and its size, however the lab writes them', () => {
+    const kv = (repo: string) => factsFromHfConfig(JSON.parse(readFileSync(path.join('data', 'models', repo, 'config.json'), 'utf8'))).kv;
+    /** What vLLM 0.36 lays out: three short convolutions of 3 values in the model's type, a square per head in FP32. */
+    const state = (heads: number, dim: number) => ({ convElems: 3 * 3 * heads * dim, ssmElems: heads * dim * dim, convBytes: 2, ssmBytes: 4 });
+
+    // Kimi K3 lists its full-attention layers, from 1: 24 of 93.
+    const kimi = kv('moonshotai__Kimi-K3');
+    expect(kimi).toMatchObject({ groups: [{ layers: 24, keyLength: 576 }], recurrentLayers: 69, recurrentState: state(96, 128), latent: true });
+    expect(kimi?.recurrentBytesPerSeq).toBe(69 * 6_733_824);
+    expect(kimi?.own).toBeUndefined();
+
+    // Ling 3 ends every group of 6 layers with one.
+    const ling = kv('inclusionAI__Ling-3.0-flash');
+    expect(ling).toMatchObject({ groups: [{ layers: 7 }], recurrentLayers: 35, recurrentState: state(32, 128) });
+
+    // GLM-5.3-Flash names every layer's kind; it searches among keys summed up four at a time, so a request keeps a ring of new ones.
+    const glm = kv('zai-org__GLM-5.3-Flash');
+    expect(glm).toMatchObject({ groups: [{ layers: 11 }], recurrentLayers: 34, recurrentState: state(64, 128), own: { rings: 1, states: 0 } });
+    expect((glm?.recurrentBytesPerSeq as number) / 34).toBe(4_489_216);
+    // Qwen3.8-Flash-Next: a ring too, and the state of its word table.
+    expect(kv('Qwen__Qwen3.8-Flash-Next')?.own).toEqual({ rings: 1, states: 1 });
+  });
+
+  it('linear attention without a list: groups of layers, what is left over is attention; sizes that are not written', () => {
+    const ling = { hidden_size: 1024, num_attention_heads: 8, num_hidden_layers: 11, kv_lora_rank: 512, layer_group_size: 4 };
+    // Layers 4 and 8 end their groups, 9 to 11 are left over.
+    const old = factsFromHfConfig(ling);
+    expect(old.fullAttentionLayers).toBe(5);
+    // Ling 2.5 has the state alone, in the model's type.
+    expect(old.kv).toMatchObject({ recurrentLayers: 6, recurrentState: { convElems: 0, ssmElems: 8 * 128 * 128, convBytes: 2, ssmBytes: 2 } });
+    expect(factsFromHfConfig({ ...ling, head_dim: 64, short_conv_kernel_size: 4 }).kv?.recurrentState).toEqual({ convElems: 9 * 8 * 64, ssmElems: 8 * 64 * 64, convBytes: 2, ssmBytes: 4 });
+    // Kimi Linear without sizes of its own.
+    const kimi = factsFromHfConfig({ hidden_size: 1024, num_hidden_layers: 4, num_attention_heads: 8, linear_attn_config: { full_attn_layers: [4], num_heads: 8 } });
+    expect(kimi.kv).toMatchObject({ recurrentLayers: 3, recurrentState: { convElems: 0, ssmElems: 8 * 128 * 128 } });
+    // A search key that is not summed up needs no ring.
+    const plain = factsFromHfConfig({ num_hidden_layers: 2, num_attention_heads: 8, kv_lora_rank: 512, index_head_dim: 128, layer_types: ['linear_attention', 'full_attention'], linear_num_value_heads: 4 });
+    expect(plain.kv?.own).toEqual({ rings: 0, states: 0 });
+  });
+
+  describe('caches that hold more or less than one entry a token', () => {
+    const settings = (repo: string) => JSON.parse(readFileSync(path.join('data', 'models', repo, 'config.json'), 'utf8')) as Record<string, unknown>;
+    const plain = { kvHeads: 1, keyLength: 512, valueLength: 0, fp8: 584 };
+
+    it('DeepSeek V4 Pro: the last 128 tokens plain, everything before in entries of 4 or 128 tokens, and the sums being filled', () => {
+      const { kv } = factsFromHfConfig(settings('deepseek-ai__DeepSeek-V4-Pro-0813'));
+      expect(kv?.latent).toBe(true);
+      expect(kv?.groups).toEqual([
+        { layers: 61, ...plain, window: 128 },
+        { layers: 31, ...plain, every: 128 },
+        { layers: 31, kvHeads: 1, keyLength: 1024, valueLength: 0, window: 128, bytes: 1024 * 4 },
+        // The finer half searches: a key of 128 values for 4 tokens, and two groups being filled at a time.
+        { layers: 30, ...plain, every: 4, index: { heads: 1, size: 32 } },
+        { layers: 30, kvHeads: 1, keyLength: 2048, valueLength: 0, window: 8, bytes: 2048 * 4 },
+      ]);
+    });
+
+    it('DeepSeek V4.1 Flash: a few layers keep the entries for all, some a search key alone', () => {
+      expect(factsFromHfConfig(settings('deepseek-ai__DeepSeek-V4.1-Flash')).kv?.groups).toEqual([
+        { layers: 40, ...plain, window: 128 },
+        { layers: 3, ...plain, every: 2, index: { heads: 1, size: 64 } },
+        { layers: 1, ...plain, every: 1, index: { heads: 1, size: 128 } },
+        { layers: 4, kvHeads: 1, keyLength: 0, valueLength: 0, index: { heads: 1, size: 128 } },
+      ]);
+    });
+
+    it('compressed attention with sizes left out: a latent of 512, a window of 128', () => {
+      const { kv } = factsFromHfConfig({ num_hidden_layers: 2, compress_ratios: [1, 16, 16] });
+      expect(kv?.groups).toEqual([
+        { layers: 2, ...plain, window: 128 },
+        { layers: 1, ...plain, every: 1 },
+        { layers: 1, ...plain, every: 16, index: { heads: 1, size: 0 } },
+        { layers: 1, kvHeads: 1, keyLength: 2048, valueLength: 0, window: 32, bytes: 8192 },
+      ]);
+    });
+
+    it('search keys: GLM-5.3 in every fourth layer, MiniMax M3 where it searches, none where it is switched off', () => {
+      const glm = factsFromHfConfig(settings('zai-org__GLM-5.3')).kv?.groups;
+      expect(glm?.map((g) => [g.layers, g.keyLength, g.index])).toEqual([
+        [21, 576, { heads: 1, size: 128 }],
+        [57, 576, undefined],
+      ]);
+      const m3 = settings('MiniMaxAI__MiniMax-M3');
+      const searched = (c: Record<string, unknown>) => factsFromHfConfig(c).kv?.groups.map((g) => [g.layers, g.index]);
+      expect(searched(m3)).toEqual([
+        [3, undefined],
+        [57, { heads: 4, size: 128 }],
+      ]);
+      const small = { num_hidden_layers: 4, num_attention_heads: 8, head_dim: 64 };
+      expect(searched({ ...small, sparse_attention_config: { use_sparse_attention: false, sparse_index_dim: 32 } })).toEqual([[4, undefined]]);
+      expect(searched({ ...small, sparse_attention_config: { sparse_index_dim: 32 } })).toEqual([[4, { heads: 1, size: 32 }]]);
+      // DeepSeek V3.2 searches in every layer; keys summed up or not; Qwen4's with one head unless it says more.
+      expect(searched({ ...small, index_head_dim: 128 })).toEqual([[4, { heads: 1, size: 128 }]]);
+      expect(searched({ ...small, index_head_dim: 128, index_kpool_compress: true })).toEqual([[4, { heads: 1, size: 128 }]]);
+      expect(searched({ ...small, index_head_dim: 128, index_kpool_compress: true, index_kpool: 4 })).toEqual([[4, { heads: 1, size: 32 }]]);
+      expect(searched({ ...small, indexer_head_dim: 128 })).toEqual([[4, { heads: 1, size: 128 }]]);
+    });
   });
 
   it('uses MLA latent sizes (DeepSeek) and expert counts', () => {

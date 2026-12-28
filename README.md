@@ -59,11 +59,11 @@ requests), and the servers it takes; users are per server.
   Card                 Verdict       GPUs     Servers  Memory per GPU                 Users     Users
                                                needed  (GiB)                   (guaranteed)  (likely)
   …
-  GH200 144GB          does not fit  -                 with 2: 367.3 of 142.5
-  H200 SXM 141GB       fits          8 (1×8)        5  102.8 of 139.7                    40        70
-  H200 NVL 141GB       fits (1)      8 (1×8)       20  102.8 of 139.4                    10        20
-  B200 SXM             fits          8 (1×8)        3  108.1 of 178.3                    70       130
-  B300 SXM             fits          8 (2×4)        2  196.3 of 267.7                   100       180
+  GH200 144GB          does not fit  -                 with 2: 368.6 of 142.5
+  H200 SXM 141GB       fits          8 (1×8)        5  104.1 of 139.7                    40        50
+  H200 NVL 141GB       fits (1)      8 (1×8)       20  104.1 of 139.4                    10        20
+  B200 SXM             fits          8 (1×8)        3  109.4 of 178.3                    70       130
+  B300 SXM             fits          8 (2×4)        2  197.6 of 267.7                   100       180
 ```
 
 </details>
@@ -162,7 +162,7 @@ Each example gives the command and its workload, the first line of the answer an
 
 `llm-capacity-planner moonshotai/Kimi-K2.7-Code --tokens 128k --users 300 --active 30`: Each request carries up to 128k tokens of code and context, 64k on average, all of it read again: no prefix cache, the cautious case (agents that resend the same context gain from `--prompt-cache`). 30% of the users are active at the same moment, since agents keep working on their own.
 
-19 servers with 4× NVIDIA B300 SXM each serve 300 users with requests of up to 128k tokens (≈ 98,000 words ≈ 200 pages; 64k on average): ≈ 16 users per server. Each server runs its own copy of the model, and a load balancer (a router in front of the servers) spreads the users across them. Caution: each server runs at 95% of its guaranteed capacity, so waits grow fast with more traffic: one more server leaves headroom.
+12 servers with 8× NVIDIA B300 SXM each serve 300 users with requests of up to 128k tokens (≈ 98,000 words ≈ 200 pages; 64k on average): ≈ 26 users per server. Each server runs 2 copies of the model, and a load balancer (a router in front of the servers) spreads the users across them. Caution: each server runs at 94% of its guaranteed capacity, so waits grow fast with more traffic: one more server leaves headroom.
 
 ![Coding with agents, 300 users at 30% active: terminal output of llm-capacity-planner moonshotai/Kimi-K2.7-Code --tokens 128k --users 300 --active 30](docs/images/coding-agents.svg)
 
@@ -178,7 +178,7 @@ Each example gives the command and its workload, the first line of the answer an
 
 `llm-capacity-planner deepseek-ai/DeepSeek-V4-Pro-0813 --tokens 64k --gpu h200 --count 8 --details`: A fixed configuration (`--gpu h200 --count 8`): documents of up to 64k tokens read without a prefix cache, and the memory item by item (`--details`).
 
-none reliable — the user count is not precise enough to decide. The estimate, not to plan on: 1 server with 8× NVIDIA H200 SXM 141GB serves 20 users guaranteed, 20 likely, with requests of up to 64k tokens (≈ 49,000 words ≈ 98 pages; 32k on average). Caution: the engine supports this setup only in part (see the notes under the per-card table).
+none reliable — the user count is not precise enough to decide. The estimate, not to plan on: 1 server with 8× NVIDIA H200 SXM 141GB serves 10 users guaranteed, 10 likely, with requests of up to 64k tokens (≈ 49,000 words ≈ 98 pages; 32k on average). Caution: the engine supports this setup only in part (see the notes under the per-card table).
 
 ![One configuration in detail: 8× H200: terminal output of llm-capacity-planner deepseek-ai/DeepSeek-V4-Pro-0813 --tokens 64k --gpu h200 --count 8 --details](docs/images/h200-details.svg)
 <!-- /generated:examples -->

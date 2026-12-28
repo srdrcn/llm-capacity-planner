@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { kvLayoutOf } from '../../src/model/kv';
 import { factsFromHfConfig } from '../../src/model/hf-config';
 import type { KvLayout } from '../../src/model/types';
-import { vllmKvPlan } from '../../src/model/vllm-kv';
+import { tokenBytes, vllmKvPlan } from '../../src/model/vllm-kv';
 
 const GiB = 1024 ** 3;
 const facts = (name: string) => factsFromHfConfig(JSON.parse(readFileSync(path.join('test', 'fixtures', 'hf', 'configs', `${name}.json`), 'utf8')));
@@ -100,5 +100,65 @@ describe('vLLM KV planner: other layouts', () => {
     expect(vllmKvPlan({ groups: [], recurrentLayers: 0, recurrentBytesPerSeq: 0 }, { elem: 2, tp: 1, batchedTokens: 2048 })).toBeUndefined();
     // Recurrent layers without a state shape (GGUF facts) are left out.
     expect(vllmKvPlan({ groups: [], recurrentLayers: 4, recurrentBytesPerSeq: 1 }, { elem: 2, tp: 1, batchedTokens: 2048 })).toBeUndefined();
+  });
+});
+
+describe('tokenBytes', () => {
+  const layer = { layers: 1, kvHeads: 1, keyLength: 512, valueLength: 0 };
+
+  it('one shared latent stays whole on every card; its FP8 entry has scales; entries can stand for several tokens', () => {
+    expect(tokenBytes(layer, 2, 8, true)).toBe(1024);
+    expect(tokenBytes({ ...layer, fp8: 584 }, 1, 8, true)).toBe(584);
+    expect(tokenBytes({ ...layer, fp8: 584 }, 2, 8, true)).toBe(1024);
+    expect(tokenBytes({ ...layer, every: 4, index: { heads: 1, size: 32 } }, 2, 8, true)).toBe(1024 / 4 + 64);
+  });
+
+  it('sums kept in FP32 have their own size, whatever the cache; heads are split over the cards, at least one each', () => {
+    expect(tokenBytes({ ...layer, bytes: 8192 }, 1, 4)).toBe(8192);
+    const heads = { layers: 1, kvHeads: 4, keyLength: 128, valueLength: 128, index: { heads: 4, size: 128 } };
+    expect(tokenBytes(heads, 2, 2)).toBe(2 * 256 * 2 + 2 * 128 * 2);
+    expect(tokenBytes(heads, 2, 8)).toBe(256 * 2 + 128 * 2);
+  });
+});
+
+describe('vLLM KV planner: attention and states in one row', () => {
+  const kv = (repo: string) => factsFromHfConfig(JSON.parse(readFileSync(path.join('data', 'models', repo, 'config.json'), 'utf8'))).kv as KvLayout;
+
+  it('Qwen3.8-Flash-Next: every layer that keeps tokens, its search keys and as many states as fit', () => {
+    const plan = vllmKvPlan(kv('Qwen__Qwen3.8-Flash-Next'), { elem: 2, tp: 1, batchedTokens: 8192 });
+    // A state of 3 207 168 bytes fits the tokens of 1 568 (2 × 2 × 256 values of 2 bytes each); the keys add 32 values a token.
+    expect(plan).toMatchObject({ pageBytes: 1568 * 2048, blockBytes: 12 * 1568 * (2048 + 64), groupSize: 12, paddingLayers: 0 });
+    expect(plan?.buckets).toEqual([
+      { kind: 'full', layers: 12, groups: 1, blockTokens: 1568 },
+      { kind: 'state', layers: 36, groups: 3, blockTokens: 1 },
+    ]);
+    // Two of each state (3 rows of layers and the word table's), a ring, and the tokens.
+    expect(plan?.fixedBlocks).toBe(9);
+    expect(plan?.blocksPerRequest(1568)).toBe(10);
+    expect(plan?.blocksPerRequest(1569)).toBe(11);
+    expect(plan?.bytesPerRequest(1568)).toBe(10 * 12 * 1568 * (2048 + 64));
+    expect(plan?.concurrency(100 * 12 * 1568 * (2048 + 64), 1568)).toBe(10);
+  });
+
+  it('GLM-5.3-Flash: 34 states of 4.3 MB need four rows of 11, blocks grow by 128 tokens for a latent', () => {
+    const plan = vllmKvPlan(kv('zai-org__GLM-5.3-Flash'), { elem: 2, tp: 1, batchedTokens: 8192 });
+    const latent = tokenBytes({ ...(kv('zai-org__GLM-5.3-Flash').groups[0] as KvLayout['groups'][number]), index: { heads: 1, size: 0 } }, 2, 1, true);
+    expect((plan?.pageBytes as number) % (128 * latent)).toBe(0);
+    expect(plan?.pageBytes).toBeGreaterThanOrEqual(73_728 * 2 + 1_048_576 * 4);
+    expect((plan?.pageBytes as number) - 128 * latent).toBeLessThan(73_728 * 2 + 1_048_576 * 4);
+    expect(plan?.buckets[1]).toMatchObject({ layers: 34, groups: 4 });
+    expect(plan?.fixedBlocks).toBe(9);
+  });
+
+  it('a layout that names no rows of its own has none; without prefix caching one state is enough', () => {
+    const { own: _, ...bare } = kv('Qwen__Qwen3.8-Flash-Next');
+    expect(vllmKvPlan(bare, { elem: 2, tp: 1, batchedTokens: 8192 })?.fixedBlocks).toBe(6);
+    expect(vllmKvPlan(bare, { elem: 2, tp: 1, batchedTokens: 8192, prefixCaching: false })?.fixedBlocks).toBe(3);
+  });
+
+  it('Kimi K3 without search keys: groups of its 24 attention layers, blocks in steps of 128 tokens', () => {
+    const plan = vllmKvPlan(kv('moonshotai__Kimi-K3'), { elem: 2, tp: 8, batchedTokens: 8192 });
+    // The latent stays whole on every card, a state is split over the eight: 814 080 bytes in 768 tokens of 1 152.
+    expect(plan).toMatchObject({ groupSize: 24, pageBytes: 768 * 1152, blockBytes: 24 * 768 * 1152, fixedBlocks: 6, paddingLayers: 3 });
   });
 });

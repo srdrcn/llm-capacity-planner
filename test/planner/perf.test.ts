@@ -56,6 +56,7 @@ const dense: ModelProfile = {
   denseBytes: 1e9,
   activeParams: 5e8,
   headParams: 0,
+  tableParams: 0,
   totalParams: 5e8,
   attention: [],
   recurrentStateBytes: 0,

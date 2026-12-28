@@ -10,7 +10,7 @@ Summary
   Not enough: every card checked: RTX PRO 6000 Server, L4, L40S, A100, H100, H200, B200 and B300, even with 8 GPUs in
       one server; RTX A6000, RTX 6000 Ada, RTX PRO 6000 WS, RTX PRO 6000 Max-Q and consumer cards, even with 4; GH200,
       even with 2.
-  Confidence: memory high (±2.6%); writing speed low, not precise enough to decide (more than ±50%); reading time low,
+  Confidence: memory high (±2.5%); writing speed low, not precise enough to decide (more than ±50%); reading time low,
       not precise enough to decide (more than ±50%); user count: nobody guaranteed. Nothing is guaranteed here: do not
       rely on these figures alone.
 
@@ -31,30 +31,30 @@ Model description from built-in data (YYYY-MM-DD) — weights not downloaded; --
 None serves 200 users (10% active ≈ 20 concurrent requests); per card, the closest layout.
   Card                 Verdict            GPUs               Servers  Memory per GPU                 Users     Users
                                                               needed  (GiB)                   (guaranteed)  (likely)
-  RTX 3090             does not fit       -                           with 4: 201.6 of 23.6
-  RTX 4090             does not fit       -                           with 4: 201.6 of 23.5
-  RTX 5080             does not fit       -                           with 4: 225.3 of 15.4
-  RTX 5090             does not fit       -                           with 4: 225.3 of 31.3
-  RTX A6000            does not fit       -                           with 4: 201.6 of 47.4
-  RTX 6000 Ada         does not fit       -                           with 4: 201.6 of 47.4
-  RTX PRO 6000 WS      does not fit       -                           with 4: 229.3 of 95.6
-  RTX PRO 6000 Max-Q   does not fit       -                           with 4: 229.3 of 94.9
-  RTX PRO 6000 Server  does not fit       -                           with 8: 141.2 of 94.9
-  L4                   does not fit       -                           with 8: 108.5 of 22
-  L40S                 does not fit       -                           with 8: 108.5 of 44.5
-  A100 40GB PCIe       does not fit       -                           with 8: 108.5 of 39.4
-  A100 40GB SXM4       does not fit       -                           with 8: 108.5 of 39.4
-  A100 80GB PCIe       does not fit       -                           with 8: 112.6 of 79.1
-  A100 80GB SXM4       does not fit       -                           with 8: 112.6 of 79.3
-  H100 PCIe 80GB       does not fit       -                           with 8: 141.2 of 79.1
-  H100 SXM5 80GB       does not fit       -                           with 8: 141.2 of 79.1
-  H100 NVL 94GB        does not fit       -                           with 8: 141.2 of 93.1
-  GH200 96GB           does not fit       -                           with 2: 405.7 of 95
-  GH200 144GB          does not fit       -                           with 2: 405.7 of 142.5
-  H200 SXM 141GB       won't start (1)    8 (4 stages of 2)           112.6 of 139.7                   n/a       n/a
-  H200 NVL 141GB       won't start (1)    8 (4 stages of 2)           112.6 of 139.4                   n/a       n/a
-  B200 SXM             limit, slow (2,3)  8 (1×8)                     146.5 of 178.3                     0        10
-  B300 SXM             too slow (3)       8 (1×8)                     146.5 of 267.7                     0        10
+  RTX 3090             does not fit       -                           with 4: 203.3 of 23.6
+  RTX 4090             does not fit       -                           with 4: 203.3 of 23.5
+  RTX 5080             does not fit       -                           with 4: 235.6 of 15.4
+  RTX 5090             does not fit       -                           with 4: 235.6 of 31.3
+  RTX A6000            does not fit       -                           with 4: 203.3 of 47.4
+  RTX 6000 Ada         does not fit       -                           with 4: 203.3 of 47.4
+  RTX PRO 6000 WS      does not fit       -                           with 4: 239.6 of 95.6
+  RTX PRO 6000 Max-Q   does not fit       -                           with 4: 239.6 of 94.9
+  RTX PRO 6000 Server  does not fit       -                           with 8: 151.4 of 94.9
+  L4                   does not fit       -                           with 8: 110.2 of 22
+  L40S                 does not fit       -                           with 8: 110.2 of 44.5
+  A100 40GB PCIe       does not fit       -                           with 8: 110.2 of 39.4
+  A100 40GB SXM4       does not fit       -                           with 8: 110.2 of 39.4
+  A100 80GB PCIe       does not fit       -                           with 8: 114.2 of 79.1
+  A100 80GB SXM4       does not fit       -                           with 8: 114.2 of 79.3
+  H100 PCIe 80GB       does not fit       -                           with 8: 151.4 of 79.1
+  H100 SXM5 80GB       does not fit       -                           with 8: 151.4 of 79.1
+  H100 NVL 94GB        does not fit       -                           with 8: 151.4 of 93.1
+  GH200 96GB           does not fit       -                           with 2: 415.9 of 95
+  GH200 144GB          does not fit       -                           with 2: 415.9 of 142.5
+  H200 SXM 141GB       won't start (1)    8 (4 stages of 2)           114.2 of 139.7                   n/a       n/a
+  H200 NVL 141GB       won't start (1)    8 (4 stages of 2)           114.2 of 139.4                   n/a       n/a
+  B200 SXM             limit, slow (2,3)  8 (1×8)                     156.8 of 178.3                     0        10
+  B300 SXM             too slow (3)       8 (1×8)                     156.8 of 267.7                     0        10
   guaranteed = holds even if the real speed is at the low end of the estimate; likely = at the central estimate.
   GPUs: "4 (1 model on 4)" or "4 (1×4)" = one copy of the model split across 4 GPUs that work together on every token
   (tensor parallel, TP); "8 (2 copies × 4)" or "8 (2×4)" = 2 independent copies, each on 4 GPUs and serving its own
