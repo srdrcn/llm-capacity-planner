@@ -55,7 +55,7 @@ export interface ModelInfo {
   compatChecked: boolean;
   /** What the engine's team published about it: the page, the day of its last change, the first release it is for, where they ran it. */
   recipe?: Pick<Recipe, 'page' | 'updated' | 'from' | 'tried'>;
-  /** Checkpoints of the same model that take less memory, on the same site. */
+  /** Checkpoints of the same model that take less memory, by the names their publishers gave them. */
   lighter?: { id: string; format: string }[];
 }
 
@@ -233,11 +233,11 @@ const BITS = new Map([['fp8', 8], ['mxfp8', 8], ['int8', 8], ['nvfp4', 4], ['mxf
 const LIGHTER = 2;
 type Checkpoints = Recipe['checkpoints'];
 
-/** The recipe's checkpoints in those formats, by their names on the site, as far as it has them. */
+/** The recipe's checkpoints in those formats that can be read from the site, by the names their publishers gave them. */
 async function smallOn(source: ModelSource, all: Checkpoints): Promise<Checkpoints> {
   const small = all.filter((c) => BITS.has(c.format));
-  const names = await Promise.all(small.map((c) => source.locate(c.id).catch(() => undefined)));
-  return small.flatMap((c, i) => (names[i] === undefined ? [] : [{ id: names[i], format: c.format }]));
+  const there = await Promise.all(small.map((c) => source.locate(c.id).catch(() => undefined)));
+  return small.filter((_, i) => there[i] !== undefined);
 }
 
 /** Those that store the model in fewer bits than it is, one of each kind. */

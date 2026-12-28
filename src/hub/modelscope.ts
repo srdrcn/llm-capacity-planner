@@ -29,7 +29,7 @@ export interface ModelscopeHub {
   fetch: typeof fetch;
   /** The repo a name is read from (itself, or the same model under another account); undefined when there is none. */
   locate(repo: string): Promise<string | undefined>;
-  /** Models matching words, most downloaded first; without words, the most downloaded of a task (at most 50 a page). */
+  /** Models matching words, the nearest name first as the site ranks them; without words, the most downloaded of a task (at most 50 a page). */
   list(q: { search?: string; task?: string; sort?: 'downloads' | 'default' | 'likes'; limit?: number; page?: number }): Promise<ListedModel[]>;
 }
 
@@ -82,7 +82,7 @@ export function modelscopeHub(inner: typeof fetch, base = MODELSCOPE): Modelscop
   };
 
   const list: ModelscopeHub['list'] = async (q) => {
-    const p = new URLSearchParams({ page_size: String(q.limit ?? 20), sort: q.sort ?? 'downloads' });
+    const p = new URLSearchParams({ page_size: String(q.limit ?? 20), sort: q.sort ?? (q.search ? 'default' : 'downloads') });
     if (q.page) p.set('page_number', String(q.page));
     if (q.search) p.set('search', q.search);
     if (q.task) p.set('filter.task', q.task);
@@ -104,8 +104,8 @@ export function modelscopeHub(inner: typeof fetch, base = MODELSCOPE): Modelscop
     const found = (async () => {
       const own = await info(repo);
       if (own) return { id: repo, info: own };
-      const same = (await list({ search: nameOf(repo) })).filter((m) => m.id !== repo && nameOf(m.id) === nameOf(repo));
-      return same[0] && { id: same[0].id };
+      const [same] = (await list({ search: nameOf(repo) })).filter((m) => m.id !== repo && nameOf(m.id) === nameOf(repo)).sort((a, b) => b.downloads - a.downloads);
+      return same && { id: same.id };
     })();
     located.set(repo, found);
     // Only a model found is remembered, for a while: one that is missing may be published, a failure may pass.

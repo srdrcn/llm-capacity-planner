@@ -26,11 +26,13 @@ export function weightFormat(tensors: readonly TensorInfo[]): ParallelShape['wei
   for (const t of tensors) {
     const n = t.shape.reduce((a, b) => a * b, 1);
     if (/qweight$/.test(t.name) || (t.dtype === 'I32' && /weight_packed$/.test(t.name))) bytes.int4 += n * 4;
-    else if (/(\.weight|weight_packed|_blocks|\.blocks)$/.test(t.name)) {
-      const near = (suffix: string) => dtypeOf(t.name.replace(/(\.weight|\.weight_packed|_blocks|\.blocks)$/, '') + suffix);
+    else if (/([._]weight|weight_packed|_blocks|\.blocks)$/.test(t.name)) {
+      const near = (suffix: string) => dtypeOf(t.name.replace(/([._]weight|\.weight_packed|_blocks|\.blocks)$/, '') + suffix);
       // MXFP4 packs two values per byte with an E8M0 scale per 32 (I8 in DeepSeek V4, U8 / blocks elsewhere).
       const e8m0 = () => ['.scales', '.weight_scale', '.scale'].some((s) => near(s) === 'F8_E8M0');
-      if (t.dtype === 'U8' || (t.dtype === 'I8' && (/blocks$/.test(t.name) || e8m0()))) bytes[near('.weight_scale_2') !== undefined || near('.weight_global_scale') !== undefined ? 'nvfp4' : 'mxfp4'] += n;
+      // NVFP4 has a second scale over all, by several names, and FP8 ones per 16 values.
+      const nvfp4 = () => near('.weight_scale_2') !== undefined || near('.weight_global_scale') !== undefined || dtypeOf(`${t.name}_scale`) === 'F8_E4M3';
+      if (t.dtype === 'U8' || (t.dtype === 'I8' && (/blocks$/.test(t.name) || e8m0()))) bytes[nvfp4() ? 'nvfp4' : 'mxfp4'] += n;
       else if (t.dtype === 'F8_E4M3' || t.dtype === 'F8_E5M2') bytes.fp8 += n;
       else if (t.dtype === 'I8') bytes.int8 += n;
       else if (t.dtype === 'BF16' || t.dtype === 'F16' || t.dtype === 'F32') bytes.bf16 += n * (t.dtype === 'F32' ? 4 : 2);

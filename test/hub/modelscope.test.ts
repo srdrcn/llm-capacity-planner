@@ -49,6 +49,10 @@ describe('locate', () => {
     await hub.locate('org/m');
     expect(seen).toHaveLength(before);
     expect(nameOf('Org/Big-Model')).toBe('big-model');
+    // The site ranks by name, so that a new model is found among many older ones; which copy to read, the downloads say.
+    expect(seen.map((s) => s.path)).toContain('/openapi/v1/models?page_size=20&sort=default&search=big-model');
+    const copies = site({ '/openapi': () => new Response(JSON.stringify({ data: { models: [{ id: 'copy/big-model', downloads: 1 }, { id: 'mirror/big-model', downloads: 9 }] } })) });
+    expect(await copies.hub.locate('lab/Big-Model')).toBe('mirror/big-model');
   });
 
   it('a page without files is not a model, and nothing missing is remembered', async () => {
@@ -127,6 +131,6 @@ describe('as a hub', () => {
     const { hub, seen } = site();
     expect(await (await hub.fetch(`${MODELSCOPE}/api/models?search=big&limit=3`)).json()).toEqual([{ id: 'mirror/big-model', tags: ['safetensors'], safetensors: { total: 5 } }]);
     await hub.fetch(`${MODELSCOPE}/api/models`);
-    expect(seen.map((s) => s.path)).toEqual(['/openapi/v1/models?page_size=3&sort=downloads&search=big', '/openapi/v1/models?page_size=20&sort=downloads']);
+    expect(seen.map((s) => s.path)).toEqual(['/openapi/v1/models?page_size=3&sort=default&search=big', '/openapi/v1/models?page_size=20&sort=downloads']);
   });
 });

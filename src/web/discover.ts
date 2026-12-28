@@ -72,7 +72,7 @@ export async function suggest(sources: readonly ModelSource[], now: number = Dat
   return { source: found.source.name, readAt: new Date(now).toISOString(), sizes: found.value };
 }
 
-/** Models matching what the user types, most downloaded first. */
+/** Models matching what the user types, in the site's order. */
 export async function search(sources: readonly ModelSource[], words: string): Promise<{ source: string; models: FoundModel[] }> {
   const found = await firstAnswer(sources, (s) => s.list({ search: words, limit: 20 }), (m) => m.length > 0);
   if (!found) return { source: (sources[0] as ModelSource).name, models: [] };

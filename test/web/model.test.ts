@@ -170,12 +170,12 @@ describe('what the engine’s team says of the model', () => {
     expect(on(a, 'L40S').ways.length).toBeGreaterThan(0);
   });
 
-  it('its checkpoints in fewer bits, one of each kind and two at most, where the site has them', async () => {
+  it('its checkpoints in fewer bits, one of each kind and two at most, where the site has them, by their own names', async () => {
     const checkpoints = [['lab/A-FP8', 'fp8'], ['lab/A-Q', 'int2'], ['x/A-NVFP4', 'nvfp4'], ['y/A-NVFP4', 'nvfp4'], ['gone/A-INT4', 'int4'], ['busy/A-INT8', 'int8'], ['z/A-MXFP4', 'mxfp4']].map(([id, format]) => ({ id, format })) as Recipe['checkpoints'];
     const source = sourceOf({ [Q]: qwenRepo() }, { locate: (repo) => (repo.startsWith('busy') ? Promise.reject(new Error('busy')) : Promise.resolve(repo.startsWith('gone') || repo === `${Q}-FP8` ? undefined : repo.replace('x/', 'mirror/'))) });
     const lighter = async (list: Recipe['checkpoints']) => (await answered(Q, deps(source, { cards, recipe: recipe({}, { checkpoints: list }) }))).model.lighter;
-    expect(await lighter(checkpoints)).toEqual([{ id: 'lab/A-FP8', format: 'fp8' }, { id: 'mirror/A-NVFP4', format: 'nvfp4' }]);
-    expect(await lighter(checkpoints.slice(2))).toEqual([{ id: 'mirror/A-NVFP4', format: 'nvfp4' }, { id: 'z/A-MXFP4', format: 'mxfp4' }]);
+    expect(await lighter(checkpoints)).toEqual([{ id: 'lab/A-FP8', format: 'fp8' }, { id: 'x/A-NVFP4', format: 'nvfp4' }]);
+    expect(await lighter(checkpoints.slice(2))).toEqual([{ id: 'x/A-NVFP4', format: 'nvfp4' }, { id: 'z/A-MXFP4', format: 'mxfp4' }]);
     expect(await lighter([{ id: 'lab/A-BF16', format: 'bf16' }])).toBeUndefined();
   });
 });

@@ -20,6 +20,8 @@ interface Profile {
   key: string;
   name: string;
   generation: string;
+  /** Its chip as the recipes write it ("sm90"), and the generation of our matrix. */
+  chip: string;
   arch: CompatArch | null;
 }
 
@@ -73,7 +75,7 @@ async function read(get: typeof fetch, path: string): Promise<unknown> {
 }
 
 /** "sm120" is compute capability 12.0. */
-const archBy = (compute: string | undefined): CompatArch | null => archOf((compute ?? '').replace(/^sm(\d+)(\d)$/, '$1.$2'));
+const archBy = (chip: string): CompatArch | null => archOf(chip.replace(/^sm(\d+)(\d)$/, '$1.$2'));
 
 export async function recipeList(get: typeof fetch): Promise<RecipeList> {
   const [models, taxonomy] = await Promise.all([read(get, '/models.json'), read(get, '/taxonomy.json')]);
@@ -83,11 +85,15 @@ export async function recipeList(get: typeof fetch): Promise<RecipeList> {
   });
   const profiles = Object.entries(obj(obj(taxonomy).hardware_profiles)).flatMap(([key, v]) => {
     const p = obj(v);
-    return p.brand === 'NVIDIA' ? [{ key, name: str(p.display_name) ?? key, generation: str(p.generation) ?? '', arch: archBy(str(p.compute_arch)) }] : [];
+    const chip = str(p.compute_arch) ?? '';
+    return p.brand === 'NVIDIA' ? [{ key, name: str(p.display_name) ?? key, generation: str(p.generation) ?? '', chip, arch: archBy(chip) }] : [];
   });
   if (ids.length === 0 || profiles.length === 0) throw new Error(`${RECIPES}: nothing usable in its lists`);
   return { ids, profiles };
 }
+
+/** Whether a list of cards has this one, by its name or by its chip ("arch:sm90"); one that is left out has every card. */
+const lists = (cards: unknown, p: Profile): boolean => !Array.isArray(cards) || cards.includes(p.key) || cards.includes(`arch:${p.chip}`);
 
 /** Whether a profile is this card, whatever their number: "rtx_pro_6000_4x" is the RTX PRO 6000. */
 function isIt(key: string, card: string): boolean {
@@ -150,9 +156,8 @@ function cacheOf(s: Map<string, string | undefined>): Word['cache'] {
 function recipeOf(id: string, raw: Json, whole: Json, profiles: readonly Profile[]): Omit<Recipe, 'exact'> {
   const [meta, model, variants] = [obj(raw.meta), obj(raw.model), Object.values(obj(raw.variants)).map(obj)];
   const own = variants.find((v) => nameOf(str(v.model_id) ?? id) === nameOf(id)) ?? {};
-  const cards = Array.isArray(own.supported_hardware) ? new Set(own.supported_hardware) : undefined;
   const hardware = obj(meta.hardware);
-  const says = (p: Profile) => (cards && !cards.has(p.key) ? undefined : hardware[p.key]);
+  const says = (p: Profile) => (lists(own.supported_hardware, p) ? hardware[p.key] : undefined);
   const ran = profiles.filter((p) => says(p) === 'verified');
   const [updated, from] = [str(meta.date_updated), str(model.min_vllm_version)];
   return {
@@ -163,7 +168,7 @@ function recipeOf(id: string, raw: Json, whole: Json, profiles: readonly Profile
     tried: [...new Set(ran.map((p) => p.name))],
     checkpoints: Object.values(obj(whole.variants)).flatMap((v) => {
       const { model_id: repo, precision, supported_hardware: on } = obj(v);
-      const forUs = !Array.isArray(on) || profiles.some((p) => on.includes(p.key));
+      const forUs = profiles.some((p) => lists(on, p));
       return typeof repo === 'string' && REPO.test(repo) && typeof precision === 'string' && forUs ? [{ id: repo, format: precision }] : [];
     }),
     on(gpu) {

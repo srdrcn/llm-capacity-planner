@@ -30,6 +30,8 @@ describe('weightFormat', () => {
   it('NVFP4: U8 weights with a second-level or global scale', () => {
     expect(weightFormat([embed, t('l.0.up.weight', 'U8', [100, 60]), t('l.0.up.weight_scale_2', 'F32', [1])])).toBe('nvfp4');
     expect(weightFormat([embed, t('l.0.up.weight_packed', 'U8', [100, 60]), t('l.0.up.weight_global_scale', 'F32', [1])])).toBe('nvfp4');
+    // Inkling 2 fuses its experts and calls that scale another name.
+    expect(weightFormat([embed, t('l.0.mlp.experts.w13_weight', 'U8', [4, 100, 60]), t('l.0.mlp.experts.w13_weight_scale', 'F8_E4M3', [4, 100, 8]), t('l.0.mlp.experts.w13_weight_amax', 'F32', [4])])).toBe('nvfp4');
   });
 
   it('MXFP4: U8 blocks (gpt-oss), I8 blocks, I8 weights with an E8M0 scale (DeepSeek V4)', () => {

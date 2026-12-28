@@ -28,7 +28,7 @@ const FILES: Record<string, unknown> = {
     features: PARSERS,
     variants: {
       default: { model_id: 'lab/A-9B-FP8', precision: 'fp8' },
-      nvfp4: { model_id: 'RedHat/A-9B-NVFP4', precision: 'nvfp4', supported_hardware: ['b200', 'gb200'] },
+      nvfp4: { model_id: 'RedHat/A-9B-NVFP4', precision: 'nvfp4', supported_hardware: ['arch:sm100', 'arch:gfx950'] },
       quark: { model_id: 'amd/A-9B-MXFP4', precision: 'mxfp4', supported_hardware: ['mi355x'] },
       odd: { model_id: '../../etc', precision: 'fp8' },
       unsaid: { model_id: 'lab/A-9B-Q' },
@@ -37,7 +37,7 @@ const FILES: Record<string, unknown> = {
     hardware_overrides: { hopper: { extra_args: ['--kv-cache-dtype', 'nvfp4', '--attention-config.indexer_kv_dtype', 'fp8'] }, blackwell: { extra_args: ['--kv-cache-dtype=fp8_e4m3'], extra_env: { VLLM_ENGINE_READY_TIMEOUT_S: 6000 } } },
   },
 };
-FILES['lab/A-9B-FP8'] = { ...(FILES['lab/A-9B'] as object), meta: { ...(FILES['lab/A-9B'] as { meta: object }).meta, derived_from: 'lab/A-9B' }, variants: { default: { precision: 'fp8', supported_hardware: ['h200', 'rtx_pro_6000_8x'] } } };
+FILES['lab/A-9B-FP8'] = { ...(FILES['lab/A-9B'] as object), meta: { ...(FILES['lab/A-9B'] as { meta: object }).meta, derived_from: 'lab/A-9B' }, variants: { default: { precision: 'fp8', supported_hardware: ['arch:sm90', 'rtx_pro_6000_8x'] } } };
 
 /** The site with these recipes on it; a page may be anything a site answers. */
 async function site(files: Record<string, unknown> = FILES, pages: Record<string, Page | undefined> = {}, ids = Object.keys(files)): Promise<{ get: typeof fetch; all: RecipeList; seen: string[] }> {
@@ -63,7 +63,7 @@ describe('recipeList', () => {
 
   it('goes on without what a list leaves out, and fails when nothing is left of it', async () => {
     const lists = (models: unknown, profiles: unknown) => recipeList(outside({ [at('models')]: JSON.stringify(models), [at('taxonomy')]: JSON.stringify({ hardware_profiles: profiles }) }));
-    expect(await lists([{ hf_id: 'a/b' }, { hf_id: '../c/d' }, { id: 1 }, 7], { x1: { brand: 'NVIDIA' }, x2: null })).toEqual({ ids: ['a/b'], profiles: [{ key: 'x1', name: 'x1', generation: '', arch: null }] });
+    expect(await lists([{ hf_id: 'a/b' }, { hf_id: '../c/d' }, { id: 1 }, 7], { x1: { brand: 'NVIDIA' }, x2: null })).toEqual({ ids: ['a/b'], profiles: [{ key: 'x1', name: 'x1', generation: '', chip: '', arch: null }] });
     await expect(lists({}, TAXONOMY.hardware_profiles)).rejects.toThrow('nothing usable');
     await expect(lists([{ hf_id: 'a/b' }], [])).rejects.toThrow('nothing usable');
     await expect(recipeList(outside())).rejects.toThrow('HTTP 404');
