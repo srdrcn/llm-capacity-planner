@@ -269,6 +269,13 @@ describe('notesOf', () => {
     expect(notes({}, 'gpt-oss-120b', lighter)).not.toContain(said);
   });
 
+  it('what a lower speed would save, bought or rented', () => {
+    const said = (over: Partial<State>) => notes({ people: 3000, ...over }).find((n) => n.startsWith('En yoğun anda saniyede'));
+    expect(said({})).toMatch(/^En yoğun anda saniyede 15 kelime yerine 10 kelime yeterse 2 kart yeter \([\d.]+ \$\)\. İstenen hızı varsayımlardan değiştirebilirsiniz\.$/);
+    expect(said({ pay: 'rent', card: 'h100' })).toMatch(/kart yeter \(ayda [\d.]+ \$\)/);
+    expect(said({ cards: 6 })).toBeUndefined();
+  });
+
   it('word tables in the server’s own memory, a speed that never holds for certain, and requests cut to what the model reads', () => {
     expect(notes({}, 'gpt-oss-120b', model({ hostGB: 42.4 }))).toContain('Modelin kelime tabloları kartta değil sunucunun kendi belleğinde durur: her kopya için yaklaşık 42 GB boş RAM gerekir.');
     expect(notes({ own: { tokS: 280 }, card: 'b200' })).toContain('Bu kartla, sayısı ne olursa olsun, kötü ihtimalde istenen hız tutmuyor.');
@@ -295,6 +302,7 @@ describe('the engine and its team', () => {
     const { updated: _, ...undated } = recipe;
     expect(recipeText(undated, { name: 'L40S' })).toBe('Uçtan uca denedikleri: H200, B200.');
     expect(recipeText({ ...recipe, tried: [] }, { name: 'L40S' })).toBe('Modeli NVIDIA kartlarında uçtan uca denediklerini yazmıyorlar. Son güncelleme 23 Aralık 2026.');
+    expect(recipeText({ ...undated, drafts: true }, { name: 'L40S' })).toMatch(/B200\. Tarifte bir de hızlandırma ayarı var \(speculative decoding\): .* Bu hesap onu saymaz; açarsanız kazancı üstüne eklenir\.$/);
   });
 
   it('what to know about the start command', () => {
@@ -306,6 +314,7 @@ describe('the engine and its team', () => {
     expect(all).toContain('Sondaki ayarlar vLLM ekibinin bu model için yazdığı tariften geliyor. “--trust-remote-code” modelin yayıncısının yazdığı kodu da çalıştırır: yalnızca güvendiğiniz bir yayıncıysa kullanın.');
     expect(all.endsWith(last)).toBe(true);
     expect(startText({ hub: 'huggingface' }, { start: { env: ['A=1'], args: [] } }, 1)).toBe(last);
+    expect(startText({ hub: 'huggingface' }, { start: { id: 'lab/A', env: [], args: [] } }, 1)).toBe(`vLLM ekibi bu kartta modelin aynı boydaki başka dosyalarını kullanıyor; komutta onların adı var. ${last}`);
   });
 });
 

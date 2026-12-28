@@ -10,6 +10,7 @@ export interface LayerShape {
   window?: number;
   every?: number;
   index?: { heads: number; size: number };
+  sparse?: true;
   fp8?: number;
   bytes?: number;
   block?: number;

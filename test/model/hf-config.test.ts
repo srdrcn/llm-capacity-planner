@@ -237,6 +237,8 @@ describe('factsFromHfConfig', () => {
         [21, 576, { heads: 1, size: 128, bytes: 132 }],
         [57, 576, undefined],
       ]);
+      // Those that share a search read what it found and are packed alike.
+      expect(glm?.map((g) => [g.sparse, g.fp8])).toEqual([[true, 656], [true, 656]]);
       const m3 = settings('MiniMaxAI__MiniMax-M3');
       const searched = (c: Record<string, unknown>) => factsFromHfConfig(c).kv?.groups.map((g) => [g.layers, g.index]);
       expect(searched(m3)).toEqual([

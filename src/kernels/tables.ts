@@ -12,7 +12,7 @@ import { fitTimes, type Rows } from './fit';
 export const WEIGHT_BYTES = { bfloat16: 2, fp8: 1, fp8_block: 1, nvfp4: 0.5625, int4_wo: 0.53, w4a16_mxfp4: 0.53, w4a8_mxfp4_mxfp8: 0.53 } as const;
 export type WeightKernel = keyof typeof WEIGHT_BYTES;
 export type KvFormat = 'bfloat16' | 'fp8';
-const KV_BYTES: Record<KvFormat, number> = { bfloat16: 2, fp8: 1 };
+export const KV_BYTES: Record<KvFormat, number> = { bfloat16: 2, fp8: 1 };
 
 /** What a card can do on paper: bytes a second, and FLOP a second by weight format. */
 export interface Rates {

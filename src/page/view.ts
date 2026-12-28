@@ -31,6 +31,8 @@ export interface Shown {
   purchase: Purchase;
   buyUsd: number;
   rentUsd?: number;
+  /** Fewer of the same card, enough if people take their words more slowly than asked for. */
+  slowly?: { tokS: number; cards: number; buyUsd: number; rentUsd?: number };
 }
 
 export interface View {
@@ -71,6 +73,19 @@ export function shownOf(card: CardAnswer, cards: number, ways: readonly Rated[],
   };
 }
 
+/** The speed that is asked about beside the wanted one, as a share of it. */
+const SLOWLY = 2 / 3;
+
+/** What would be enough at that speed, when it saves cards. */
+function slowlyOf({ card, cards }: Shown, rate: Rate, l: Load): Shown['slowly'] {
+  const calm = { ...l, tokS: l.tokS * SLOWLY };
+  const fleet = fewest(rate(card, calm), card.perServer, calm, true);
+  const enough = fleet && purchaseOf(card, fleet.cards).cards;
+  if (enough === undefined || enough >= cards) return undefined;
+  const rentUsd = costOf(card, enough * MONTH, 'rent');
+  return { tokS: calm.tokS, cards: enough, buyUsd: costOf(card, enough, 'buy') as number, ...(rentUsd === undefined ? {} : { rentUsd }) };
+}
+
 /** The cards of an answer at the visitor's own prices. */
 export function priced(s: Pick<State, 'prices' | 'serverUsd'>, all: readonly CardAnswer[]): (CardAnswer & Priced)[] {
   return all.map((c) => {
@@ -96,7 +111,9 @@ export function viewOf(s: State, a: ModelAnswer, rate: Rate): View {
   const ways = rate(card, load);
   const usual = s.mode === 'own' ? 1 : card.id === best?.card.id ? best.cards : (countOf(optionOf(card, ways, load, s.pay)) ?? 1);
   const count = Math.min(MOST_CARDS, s.cards ?? usual);
-  return { cards, load, slower, options, ...(best ? { best } : {}), shown: shownOf(card, count, ways, load, s.pay, slower) };
+  const shown = shownOf(card, count, ways, load, s.pay, slower);
+  const slowly = s.mode === 'advise' && s.cards === undefined ? slowlyOf(shown, rate, load) : undefined;
+  return { cards, load, slower, options, ...(best ? { best } : {}), shown: { ...shown, ...(slowly ? { slowly } : {}) } };
 }
 
 /** A step of the growth table: `times` as many people, and the fewest of the same card that serve them. */

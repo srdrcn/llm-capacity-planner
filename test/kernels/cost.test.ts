@@ -106,13 +106,35 @@ describe('stepCost: the kernels a layer calls, added up', () => {
     const windows = (groups: SpeedShape['kv']['groups'], topk?: number) => cost({ kv: kv(groups), ...(topk ? { topk } : {}) }).look.map((l) => l.window);
     expect(windows([group, { ...group, window: 1024 }])).toEqual([null, 1024]);
     const index = { heads: 4, size: 32 };
-    expect(windows([{ ...group, index }], 2048)).toEqual([2048]);
-    expect(windows([{ ...group, index, every: 4 }], 512)).toEqual([2048]);
+    // The search itself goes over all of it.
+    expect(windows([{ ...group, index }], 2048)).toEqual([null, 2048]);
+    expect(windows([{ ...group, index, every: 4 }], 512)).toEqual([null, 2048]);
     expect(windows([{ ...group, index }])).toEqual([null]);
+    // A layer that shares the search of the one before it, and one that only searches.
+    expect(windows([{ ...group, sparse: true }], 2048)).toEqual([2048]);
+    expect(windows([{ ...group, keyLength: 0, index }], 2048)).toEqual([null]);
     // An entry for every 4 tokens is a quarter of the work; a compressor's own sums and a bare search key are none.
     const [whole, part] = [cost({ kv: kv([group]) }), cost({ kv: kv([{ ...group, every: 4 }]) })];
     expect(part.look[0]!.write).toBeCloseTo(whole.look[0]!.write / 4, 9);
     expect(cost({ kv: kv([{ ...group, bytes: 512 }, { ...group, keyLength: 0 }]) }).look).toEqual([]);
+  });
+
+  it('a search costs what NVIDIA measured of it in whole layers, on every card they did', () => {
+    const key = { heads: 1, size: 128, bytes: 132 };
+    const s = { kv: { groups: [{ layers: 1, kvHeads: 1, keyLength: 576, valueLength: 0, index: key }], recurrentLayers: 0, recurrentBytesPerSeq: 0, latent: true }, topk: 2048 };
+    const seen = all.flatMap((card) => card.modules.filter((m) => /^(DeepseekV32|GlmMoeDsa)/.test(m.architecture) && m.kv === 'bfloat16').map((m) => ({ card, m })));
+    expect(new Set(seen.map(({ card }) => card.system)).size).toBe(4);
+    for (const { card, m } of seen) {
+      const gpu = { bandwidthGBs: card.rates.bandwidth / 1e9, tflops: { bf16: card.rates.bf16 / 1e12, fp8: card.rates.fp8 / 1e12, fp4: card.rates.fp4 / 1e12 } };
+      const search = cost(s, 1, 'bfloat16', card, gpu).look[0]!;
+      expect(search.write / (m.write[6]! + 64 * m.write[7]!), `${card.system} ${m.architecture}`).toBeCloseTo(1, 0.8);
+      expect(Math.abs(search.read / (m.read[7]! + 64 * m.read[8]!) - 1), `${card.system} ${m.architecture}`).toBeLessThan(0.2);
+    }
+    // Keys summed up for 4 tokens are a quarter of the work; heads of a search are split like those of the attention; keys in BF16 take twice FP8's bytes.
+    const search = (index: object, tp = 1, kv: KvFormat = 'bfloat16') => cost({ ...s, kv: { ...s.kv, groups: [{ ...s.kv.groups[0]!, index: index as typeof key }] } }, tp, kv).look[0]!;
+    expect(search({ heads: 1, size: 32, bytes: 33 }).read * 4).toBeCloseTo(search(key).read, 12);
+    expect(search({ heads: 4, size: 128 }, 2).write * 2).toBeCloseTo(search({ heads: 4, size: 128 }).write, 12);
+    expect(search({ heads: 1, size: 128 }).write).toBeCloseTo(2 * search({ heads: 1, size: 128 }, 1, 'fp8').write, 12);
   });
 
   it('experts: those a step reads, never more than there are, and what each token adds', () => {
@@ -161,6 +183,17 @@ describe('stepCost: attention measured whole', () => {
     // Never dearer a step than the same kernels one by one.
     const apart = cost({ ...m3, architectures: ['SomethingElse'] }, 1, 'fp8');
     expect(c.fixed + c.write[0]).toBeLessThanOrEqual(apart.fixed + apart.write[0] + 1e-9);
+  });
+
+  it('layers that share a search do without the part that grows with the whole conversation (GLM-5.3)', () => {
+    const [own, shared] = [{ kvHeads: 1, keyLength: 576, valueLength: 0, index: { heads: 1, size: 128, bytes: 132 }, sparse: true as const }, { kvHeads: 1, keyLength: 576, valueLength: 0, sparse: true as const }];
+    const of = (groups: SpeedShape['kv']['groups']) => cost({ layers: 78, heads: 64, kv: { groups, recurrentLayers: 0, recurrentBytesPerSeq: 0, latent: true }, architectures: ['GlmMoeDsaForCausalLM'], topk: 2048 });
+    const [all, some] = [of([{ layers: 78, ...own }]), of([{ layers: 21, ...own }, { layers: 57, ...shared }])];
+    const whole = (c: StepCost) => c.look.find((l) => l.window === null)!;
+    expect(whole(some).write / whole(all).write).toBeCloseTo(21 / 78, 9);
+    expect(whole(some).read / whole(all).read).toBeCloseTo(21 / 78, 9);
+    expect(some.look.filter((l) => l.window)).toEqual(all.look.filter((l) => l.window));
+    expect([some.fixed, some.write, some.read]).toEqual([all.fixed, all.write, all.read]);
   });
 
   it('takes the nearest formats when its own were not measured', () => {

@@ -27,30 +27,30 @@ Per card: the layout with the fewest GPUs in total that serves 200 users (10% ac
 servers it takes; users are per server.
   Card                 Verdict                 GPUs               Servers  Memory per GPU                 Users     Users
                                                                    needed  (GiB)                   (guaranteed)  (likely)
-  RTX 3090             does not fit            -                           with 4: 193.6 of 23.6
-  RTX 4090             does not fit            -                           with 4: 193.6 of 23.5
-  RTX 5080             does not fit            -                           with 4: 193.6 of 15.4
-  RTX 5090             does not fit            -                           with 4: 193.6 of 31.3
-  RTX A6000            does not fit            -                           with 4: 193.6 of 47.4
-  RTX 6000 Ada         does not fit            -                           with 4: 193.6 of 47.4
-  RTX PRO 6000 WS      does not fit            -                           with 4: 197.7 of 95.6
-  RTX PRO 6000 Max-Q   does not fit            -                           with 4: 197.7 of 94.9
-  RTX PRO 6000 Server  does not fit            -                           with 8: 104.5 of 94.9
-  L4                   does not fit            -                           with 8: 100.5 of 22
-  L40S                 does not fit            -                           with 8: 100.5 of 44.5
-  A100 40GB PCIe       does not fit            -                           with 8: 100.5 of 39.4
-  A100 40GB SXM4       does not fit            -                           with 8: 100.5 of 39.4
-  A100 80GB PCIe       does not fit            -                           with 8: 104.5 of 79.1
-  A100 80GB SXM4       does not fit            -                           with 8: 104.5 of 79.3
-  H100 PCIe 80GB       does not fit            -                           with 8: 104.5 of 79.1
-  H100 SXM5 80GB       does not fit            -                           with 8: 104.5 of 79.1
-  H100 NVL 94GB        does not fit            -                           with 8: 104.5 of 93.1
-  GH200 96GB           does not fit            -                           with 2: 375.3 of 95
-  GH200 144GB          does not fit            -                           with 2: 375.3 of 142.5
-  H200 SXM 141GB       at the limit (1,2,3)    8 (4 stages of 2)           104.5 of 139.7                    10        30
-  H200 NVL 141GB       at the limit (1,4,2,3)  8 (4 stages of 2)           104.5 of 139.4                    10        30
-  B200 SXM             fits (2)                8 (1×8)                  7  116.1 of 178.3                    30        60
-  B300 SXM             fits (2)                8 (2×4)                  5  204.3 of 267.7                    40        80
+  RTX 3090             does not fit            -                           with 4: 193.9 of 23.6
+  RTX 4090             does not fit            -                           with 4: 193.9 of 23.5
+  RTX 5080             does not fit            -                           with 4: 193.9 of 15.4
+  RTX 5090             does not fit            -                           with 4: 193.9 of 31.3
+  RTX A6000            does not fit            -                           with 4: 193.9 of 47.4
+  RTX 6000 Ada         does not fit            -                           with 4: 193.9 of 47.4
+  RTX PRO 6000 WS      does not fit            -                           with 4: 198.0 of 95.6
+  RTX PRO 6000 Max-Q   does not fit            -                           with 4: 198.0 of 94.9
+  RTX PRO 6000 Server  does not fit            -                           with 8: 104.8 of 94.9
+  L4                   does not fit            -                           with 8: 100.8 of 22
+  L40S                 does not fit            -                           with 8: 100.8 of 44.5
+  A100 40GB PCIe       does not fit            -                           with 8: 100.8 of 39.4
+  A100 40GB SXM4       does not fit            -                           with 8: 100.8 of 39.4
+  A100 80GB PCIe       does not fit            -                           with 8: 104.8 of 79.1
+  A100 80GB SXM4       does not fit            -                           with 8: 104.8 of 79.3
+  H100 PCIe 80GB       does not fit            -                           with 8: 104.8 of 79.1
+  H100 SXM5 80GB       does not fit            -                           with 8: 104.8 of 79.1
+  H100 NVL 94GB        does not fit            -                           with 8: 104.8 of 93.1
+  GH200 96GB           does not fit            -                           with 2: 376.6 of 95
+  GH200 144GB          does not fit            -                           with 2: 376.6 of 142.5
+  H200 SXM 141GB       at the limit (1,2,3)    8 (4 stages of 2)           104.8 of 139.7                    10        30
+  H200 NVL 141GB       at the limit (1,4,2,3)  8 (4 stages of 2)           104.8 of 139.4                    10        30
+  B200 SXM             fits (2)                8 (1×8)                  7  117.4 of 178.3                    30        50
+  B300 SXM             fits (2)                8 (2×4)                  5  205.6 of 267.7                    40        80
   guaranteed = holds even if the real speed is at the low end of the estimate; likely = at the central estimate.
   GPUs: "4 (1 model on 4)" or "4 (1×4)" = one copy of the model split across 4 GPUs that work together on every token
   (tensor parallel, TP); "8 (2 copies × 4)" or "8 (2×4)" = 2 independent copies, each on 4 GPUs and serving its own

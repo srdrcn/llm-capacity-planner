@@ -23,7 +23,7 @@ const PARSERS = { tool_calling: { args: ['--enable-auto-tool-choice', '--tool-ca
 /** Cut-outs of real recipes. */
 const FILES: Record<string, unknown> = {
   'lab/A-9B': {
-    meta: { date_updated: '2026-12-23', hardware: { h200: 'verified', h100: 'supported', b200: 'verified', gb200: 'verified', rtx_pro_6000: 'verified', dgx_spark_gb10: 'verified', mi355x: 'verified' } },
+    meta: { date_updated: '2026-12-23', default_variant: { hopper: 'default', rtx_pro_6000: 'nvfp4', b200: 'bf16', amd: 'quark' }, hardware: { h200: 'verified', h100: 'supported', b200: 'verified', gb200: 'verified', rtx_pro_6000: 'verified', dgx_spark_gb10: 'verified', mi355x: 'verified' } },
     model: { min_vllm_version: '0.36.0', base_args: ['--trust-remote-code', '--enable-prefix-caching'], base_env: { VLLM_ENGINE_READY_TIMEOUT_S: 3600, OTHER: '$(rm -rf ~)' } },
     features: PARSERS,
     variants: {
@@ -108,6 +108,23 @@ describe('what a recipe says', () => {
     expect(odd).not.toHaveProperty('from');
   });
 
+  it('the files they use on a card, where they name some: by its generation or by itself', async () => {
+    const [fp8, nvfp4] = [{ id: 'lab/A-9B-FP8', format: 'fp8' }, { id: 'RedHat/A-9B-NVFP4', format: 'nvfp4' }];
+    for (const name of ['lab/A-9B', 'lab/A-9B-FP8']) {
+      const r = await recipe([name]);
+      expect([on(r, 'H100').instead, on(r, 'H200').instead, on(r, 'RTX PRO 6000').instead], name).toEqual([fp8, fp8, nvfp4]);
+      // Nothing is said of these, or that they use the model's own.
+      for (const card of ['RTX 5090', 'B200', 'A100']) expect(on(r, card), `${name} ${card}`).not.toHaveProperty('instead');
+    }
+    const odd = await recipe(['lab/A'], { 'lab/A': { meta: { default_variant: 'default' }, variants: { default: { model_id: 'lab/B', precision: 'fp8' } } } });
+    expect(on(odd, 'H100')).not.toHaveProperty('instead');
+  });
+
+  it('whether they show how to guess words ahead', async () => {
+    expect(await recipe(['lab/A-9B'])).not.toHaveProperty('drafts');
+    expect(await recipe(['lab/A'], { 'lab/A': { features: { spec_decoding: { args: [] } } } })).toMatchObject({ drafts: true });
+  });
+
   it('a card is this card, whatever their number, or one of its generation', async () => {
     const r = await recipe(['lab/A-9B']);
     expect(on(r, 'H200').tried).toEqual({ name: 'H200', own: true });
@@ -132,6 +149,22 @@ describe('what a recipe says', () => {
     expect(on(r, 'B200').cache).toEqual({ format: 'fp8', args: ['--kv-cache-dtype fp8_e4m3'] });
     expect(on(r, 'A100')).not.toHaveProperty('cache');
     expect(await settingsOf(['--kv-cache-dtype', 'auto'])).not.toHaveProperty('cache');
+    // It is the model's way, whatever checkpoint of it was tried there.
+    expect(on(await recipe(['lab/A-9B-FP8']), 'B200')).toMatchObject({ cache: { format: 'fp8' } });
+  });
+
+  it('what a format was run with goes with it: the format of queries and search keys, the kernels', async () => {
+    const cache = async (...args: string[]) => (await settingsOf(['--kv-cache-dtype', 'fp8', ...args])).cache;
+    // Kimi K3: settings of attention may come all together.
+    expect(await cache('--attention-config', '{"use_prefill_query_quantization":true,"mla_prefill_backend":"TOKENSPEED_MLA","other":1}', '--attention-backend', 'TOKENSPEED_MLA')).toEqual({
+      format: 'fp8',
+      args: ['--kv-cache-dtype fp8', '--attention-config.use_prefill_query_quantization true', '--attention-config.mla_prefill_backend TOKENSPEED_MLA', '--attention-backend TOKENSPEED_MLA'],
+    });
+    expect(await cache('--attention-config={"indexer_kv_dtype":"mxfp4"}')).toEqual({ format: 'fp8', keys: 0.53125, args: ['--kv-cache-dtype fp8', '--attention-config.indexer_kv_dtype mxfp4'] });
+    expect(await cache('--attention-config.indexer_kv_dtype', 'nvfp4')).toMatchObject({ keys: 0.5625 });
+    // The later one counts, however it is written; what is no JSON, or no plain word, is left out.
+    expect(await cache('--attention-config', '{"backend":"A"}', '--attention-config.backend', 'B')).toMatchObject({ args: ['--kv-cache-dtype fp8', '--attention-config.backend B'] });
+    for (const bad of ['{"backend"', '["backend"]', '{"backend":"a; id"}', '{"backend":{"a":1}}']) expect(await cache('--attention-config', bad), bad).toEqual({ format: 'fp8', args: ['--kv-cache-dtype fp8'] });
   });
 });
 

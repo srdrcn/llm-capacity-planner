@@ -267,6 +267,10 @@ export function notesOf(s: State, a: ModelAnswer, v: View, shown: Shown): string
   else if (!listed && !compatChecked && !recipe) notes.push('vLLM’in bu model türünü çalıştırıp çalıştırmadığına şu an bakamadık: önce küçük bir denemeyle doğrulayın.');
   if (service && option.sure === undefined && service.verdict !== 'sure') notes.push('Bu kartla, sayısı ne olursa olsun, kötü ihtimalde istenen hız tutmuyor.');
   if (a.model.lighter && (cards > 1 || service?.verdict !== 'sure')) notes.push(`Aynı modelin daha az yer kaplayan sürümü de var (${a.model.lighter.map((l) => FORMAT[l.format] ?? l.format).join(', ')}): daha az kart isteyebilir, cevapları biraz değişebilir. “Modeller” bölümünde yan yana duruyorlar.`);
+  if (shown.slowly) {
+    const { tokS, cards: fewer, buyUsd, rentUsd } = shown.slowly;
+    notes.push(`En yoğun anda saniyede ${fast(v.load.tokS, s.purpose)} yerine ${fast(tokS, s.purpose)} yeterse ${num(fewer)} kart yeter (${s.pay === 'rent' && rentUsd !== undefined ? `ayda ${usd(rentUsd)}` : usd(buyUsd)}). İstenen hızı varsayımlardan değiştirebilirsiniz.`);
+  }
   if (v.load.longest === a.model.maxTokens) notes.push(`Model en çok ${num(a.model.maxTokens)} token okuyabiliyor; daha uzun istekler kısaltıldı.`);
   return notes;
 }
@@ -390,9 +394,12 @@ export function engineText({ listed, recipe, compatChecked }: Pick<ModelInfo, 'l
   return [known, from, unchecked].filter(Boolean).join(' ') || 'vLLM; sürüm listesi şu an okunamıyor.';
 }
 
+/** What guessing words ahead gave on servers measured with and without it (docs/web.md). */
+const DRAFTS = ' Tarifte bir de hızlandırma ayarı var (speculative decoding): küçük bir yardımcı sonraki kelimeleri tahmin eder, model onları topluca denetler. Yayımlanmış ölçümlerde tek kişiye yaklaşık 2 kat, kalabalıkta 1,2–1,5 kat hız kazandırdı. Bu hesap onu saymaz; açarsanız kazancı üstüne eklenir.';
+
 /** Where the engine's team ran the model themselves, seen from the card chosen. */
 export function recipeText(recipe: NonNullable<ModelInfo['recipe']>, card: Pick<CardAnswer, 'name' | 'tried'>): string {
-  const last = recipe.updated ? ` Son güncelleme ${day(recipe.updated)}.` : '';
+  const last = `${recipe.updated ? ` Son güncelleme ${day(recipe.updated)}.` : ''}${recipe.drafts ? DRAFTS : ''}`;
   if (recipe.tried.length === 0) return `Modeli NVIDIA kartlarında uçtan uca denediklerini yazmıyorlar.${last}`;
   const here = !card.tried ? '' : card.tried.own ? ` ${card.name} bunlardan biri.` : ` ${card.name}, ${card.tried.name} ile aynı kuşaktan.`;
   return `Uçtan uca denedikleri: ${recipe.tried.join(', ')}.${here}${last}`;
@@ -405,6 +412,7 @@ export function startText(m: Pick<ModelInfo, 'hub'>, card: Pick<CardAnswer, 'sta
     copies > 1 && `Bu komut bir kopya içindir. ${num(copies)} kopyanın her birini kendi kartlarında (CUDA_VISIBLE_DEVICES) ve kendi kapısında başlatın, önlerine bir yük dağıtıcı koyun.`,
     m.hub === 'modelscope' && 'Model ModelScope’tan indirilir; vLLM’i pip ile kurduysanız önce “pip install modelscope” gerekir.',
     args.length > 0 && 'Sondaki ayarlar vLLM ekibinin bu model için yazdığı tariften geliyor.',
+    card.start?.id !== undefined && 'vLLM ekibi bu kartta modelin aynı boydaki başka dosyalarını kullanıyor; komutta onların adı var.',
     args.includes('--trust-remote-code') && '“--trust-remote-code” modelin yayıncısının yazdığı kodu da çalıştırır: yalnızca güvendiğiniz bir yayıncıysa kullanın.',
     'Bellek payını (--gpu-memory-utilization) vLLM 0.34 ve sonrası kendisi en iyi ayarlar; vermeyin.',
   ].filter(Boolean).join(' ');

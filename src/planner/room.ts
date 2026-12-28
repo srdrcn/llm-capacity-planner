@@ -50,6 +50,12 @@ export function limitsOn(gpu: Pick<Gpu, 'name' | 'totalMiB' | 'cudaMiB'>, tp: nu
   return { batchedTokens, maxSeqs };
 }
 
+/**
+ * FP8 as the kernels of Blackwell servers read it for DeepSeek's sparse attention: plain bytes, where the others want
+ * scales and position values beside them (v1/attention/backends/mla/flashinfer_mla_sparse.py, flashmla_sparse.py).
+ */
+const plain = (layout: KvLayout): KvLayout => ({ ...layout, groups: layout.groups.map(({ fp8, ...g }) => (fp8 === undefined || g.sparse ? g : { ...g, fp8 })) });
+
 /** What a conversation takes on one card: a part for every token it holds, and the state of recurrent layers. */
 export function conversationOf(layout: KvLayout, elem: number, tp: number, keys?: number): Pick<Room, 'fixed' | 'groups'> {
   const groups: Room['groups'] = [];
@@ -78,6 +84,8 @@ export interface RoomOptions {
   /** Bytes per value of the cache (CACHE_BYTES), and of the search keys beside it (2 when left out). */
   elem: number;
   keys?: number;
+  /** The card is a Blackwell server's (compute capability 10). */
+  server?: boolean;
   limits?: Pick<SchedulerLimits, 'batchedTokens' | 'maxSeqs'>;
 }
 
@@ -101,7 +109,7 @@ export function cardRoom(m: RoomModel, w: Pick<WeightsPerGpu, 'perGpuBytes' | 'm
   const weights = w.perGpuBytes + (w.mlaAbsorbedBytes.min + w.mlaAbsorbedBytes.max) / 2;
   // What a format was once seen to add after loading counts for the worst case only: vLLM 0.36 showed none of it.
   const most = w.perGpuBytes + w.mlaAbsorbedBytes.max + m.formatGapShare * w.perGpuBytes + (m.formatGapFixedMiB ?? 0) * MIB;
-  const each = conversationOf(m.layout, elem, tp, o.keys);
+  const each = conversationOf(o.server && elem === 1 ? plain(m.layout) : m.layout, elem, tp, o.keys);
   const windows = each.groups.reduce((a, g) => a + (g.window ? g.perToken : 0), 0) * IN_FLIGHT * limits.batchedTokens;
   const total = ((gpu.cudaMiB.min + gpu.cudaMiB.max) / 2 - (kept.min + kept.max) / 2) * MIB - weights - windows;
   return {

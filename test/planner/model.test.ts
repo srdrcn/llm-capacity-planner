@@ -164,6 +164,10 @@ describe('speedShapeOf', () => {
   });
 
   it('FP8 in square blocks or in rows of 32, which run on kernels of their own', () => {
+    // What a search finds, as DeepSeek, Qwen4 and MiniMax M3 write it.
+    const found = (config: object) => speedShapeOf({ text_config: config }, model).topk;
+    expect([found({ index_topk: 512 }), found({ indexer_budget: 2048 }), found({ sparse_attention_config: { sparse_topk_blocks: 16, sparse_block_size: 128 } })]).toEqual([512, 2048, 2048]);
+    expect([found({}), found({ sparse_attention_config: { sparse_block_size: 128 } }), found({ sparse_attention_config: { sparse_topk_blocks: 16 } })]).toEqual([undefined, undefined, undefined]);
     const fp8 = (weight_block_size: unknown) => speedShapeOf({ quantization_config: { weight_block_size } }, model).fp8;
     expect(fp8([128, 128])).toBe('block');
     expect(fp8([1, 32])).toBe('mx');

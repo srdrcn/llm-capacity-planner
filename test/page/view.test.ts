@@ -44,6 +44,22 @@ describe('what is proposed', () => {
     expect(view({ card: 'a100' }).best!.card.name).not.toBe('A100');
   });
 
+  it('fewer of the same card, where they are enough for people who take their words more slowly', () => {
+    const { shown, load } = view({ people: 3000 });
+    const slowly = shown!.slowly!;
+    expect(slowly.tokS).toBeCloseTo((load.tokS * 2) / 3, 9);
+    expect(slowly.cards).toBeLessThan(shown!.cards);
+    // As if that had been asked for.
+    expect(slowly).toMatchObject((({ cards, buyUsd, rentUsd }) => ({ cards, buyUsd, rentUsd }))(view({ people: 3000, card: shown!.card.id, own: { tokS: slowly.tokS } }).shown!));
+    // One card cannot become fewer; those in eights only by eight.
+    expect(view().shown).not.toHaveProperty('slowly');
+    expect(view({ card: 'b200', people: 2000 }).shown).not.toHaveProperty('slowly');
+    // A number that was picked or can be paid for stands.
+    for (const over of [{ cards: 6 }, { mode: 'own', cards: 6 }, { mode: 'budget', usd: 200_000 }] as Partial<State>[]) expect(view({ people: 3000, ...over }).shown).not.toHaveProperty('slowly');
+    const { rent: _, ...unrented } = shown!.card;
+    expect(viewOf(state({ people: 3000 }), { ...answerOf('gpt-oss-120b'), cards: [unrented] }, rate).shown!.slowly).not.toHaveProperty('rentUsd');
+  });
+
   it('for one’s own cards: one to begin with, then as many as one has', () => {
     expect(view({ mode: 'own', people: 3000 }).shown!.cards).toBe(1);
     expect(view({ mode: 'own', card: 'l40s', cards: 6 }).shown).toMatchObject({ cards: 6, card: { name: 'L40S' } });

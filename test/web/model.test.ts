@@ -178,6 +178,31 @@ describe('what the engine’s team says of the model', () => {
     expect(await lighter(checkpoints.slice(2))).toEqual([{ id: 'x/A-NVFP4', format: 'nvfp4' }, { id: 'z/A-MXFP4', format: 'mxfp4' }]);
     expect(await lighter([{ id: 'lab/A-BF16', format: 'bf16' }])).toBeUndefined();
   });
+
+  it('other files of the same model that they use on a card, if these are as large as the ones sized', async () => {
+    const [same, less] = [{ id: 'lab/A-FP8', format: 'mxfp8' }, { id: 'lab/A-NVFP4', format: 'nvfp4' }];
+    const id = `${Q}-FP8`;
+    const fp8 = qwenRepo();
+    fp8.headers = Object.fromEntries(Object.entries(fp8.headers ?? {}).map(([file, tensors]) => [file, Object.fromEntries(Object.entries(tensors).map(([name, t]) => [name, /proj\.weight$/.test(name) ? { ...t, dtype: 'F8_E4M3' } : t]))]));
+    const source = (names: Record<string, string>) => sourceOf({ [id]: fp8 }, { locate: (repo) => Promise.resolve(repo === id ? id : names[repo]) });
+    const start = async (word: Partial<Word>, names: Record<string, string>) => {
+      const a = await answered(id, deps(source(names), { cards, recipe: recipe(word, { checkpoints: [same, less] }) }));
+      expect(a.model.format).toBe('fp8');
+      expect(on(a, 'L40S')).not.toHaveProperty('start');
+      return on(a, 'B200').start;
+    };
+    expect(await start({ instead: same }, { 'lab/A-FP8': 'mirror/A-FP8' })).toEqual({ id: 'mirror/A-FP8', env: [], args: [] });
+    expect(await start({ instead: same, args: ['--b'] }, {})).toEqual({ env: [], args: ['--b'] });
+    // The ones sized already, or smaller ones: those are another choice.
+    expect(await start({ instead: same }, { 'lab/A-FP8': id })).toBeUndefined();
+    expect(await start({ instead: less }, { 'lab/A-NVFP4': 'lab/A-NVFP4' })).toBeUndefined();
+  });
+
+  it('that a helper may guess words ahead', async () => {
+    const said = async (over: Partial<Recipe>) => (await answered(Q, deps(sourceOf({ [Q]: qwenRepo() }), { cards, recipe: recipe({}, over) }))).model.recipe;
+    expect(await said({ drafts: true })).toHaveProperty('drafts', true);
+    expect(await said({})).not.toHaveProperty('drafts');
+  });
 });
 
 /** A small model of one weight file. */
@@ -195,6 +220,10 @@ describe('which repo a model is read from', () => {
   it('its publisher’s own FP8 version when there is one, said as such', async () => {
     expect(await idOf('lab/A-9B', sourceOf({ 'lab/A-9B': small(), 'lab/A-9B-FP8': small() }))).toMatchObject({ id: 'lab/A-9B-FP8', asked: 'lab/A-9B' });
     expect(await idOf('lab/A-9B', sourceOf({ 'lab/A-9B': small() }))).toMatchObject({ id: 'lab/A-9B', asked: 'lab/A-9B' });
+    // One that is stored in so few bits itself, unless its settings cannot be read.
+    const packed = small({ configs: { '': { ...small().configs![''] as object, quantization_config: { quant_method: 'mxfp8' } } } });
+    expect(await idOf('lab/A-9B', sourceOf({ 'lab/A-9B': packed, 'lab/A-9B-FP8': small() }))).toMatchObject({ id: 'lab/A-9B' });
+    expect(await idOf('lab/A-9B', sourceOf({ 'lab/A-9B': { ...packed, configs: {} }, 'lab/A-9B-FP8': small() }))).toMatchObject({ id: 'lab/A-9B-FP8' });
     // Asked by a name that already says how it is stored.
     expect(await idOf('lab/A-9B-AWQ', sourceOf({ 'lab/A-9B-AWQ': small(), 'lab/A-9B-AWQ-FP8': small() }))).toMatchObject({ id: 'lab/A-9B-AWQ' });
   });

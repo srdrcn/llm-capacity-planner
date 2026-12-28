@@ -153,6 +153,20 @@ describe('cardRoom', () => {
   const h100 = { name: 'NVIDIA H100 SXM', totalMiB: 81559, cudaMiB: { min: 81039, max: 81259 } };
   const none = { min: 0, max: 0 };
 
+  it('FP8 of sparse attention on Blackwell servers: plain bytes; elsewhere, and where entries are compressed, packed with scales', () => {
+    const each = (config: object, elem: number, server?: boolean) => {
+      const kv = factsFromHfConfig({ num_attention_heads: 64, hidden_size: 6144, kv_lora_rank: 512, ...config }).kv as KvLayout;
+      return cardRoom({ ...model, layout: kv }, { perGpuBytes: 1e9, mlaAbsorbedBytes: none }, h100, { tp: 8, elem, ...(server === undefined ? {} : { server }) }).room?.groups.at(-1)?.perToken;
+    };
+    // GLM-5.4: 106 passes, 28 of them with a search of their own.
+    const glm = { num_hidden_layers: 106, index_head_dim: 128, index_topk: 2048, indexer_types: Array.from({ length: 106 }, (_, i) => (i < 28 ? 'full' : 'shared')) };
+    const keys = 28 * 132;
+    expect([each(glm, 1), each(glm, 1, false), each(glm, 1, true)]).toEqual([106 * 656 + keys, 106 * 656 + keys, 106 * 576 + keys]);
+    expect([each(glm, 2, true), each(glm, CACHE_BYTES.nvfp4, true)]).toEqual([106 * 576 * 2 + keys, 106 * 352 + keys]);
+    const v4 = { num_hidden_layers: 4, qk_rope_head_dim: 0, index_head_dim: 128, compress_ratios: [1, 1, 1, 1] };
+    expect(each(v4, 1, true)).toBe(each(v4, 1));
+  });
+
   it('no room when the weights leave none', () => {
     const c = cardRoom(model, { perGpuBytes: 84e9, mlaAbsorbedBytes: none }, h100, { tp: 1, elem: 2 });
     expect(c.room).toBeUndefined();

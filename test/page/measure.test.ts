@@ -43,6 +43,9 @@ describe('the visitor’s own measurement', () => {
     const start = { env: ['VLLM_ENGINE_READY_TIMEOUT_S=3600'], args: ['--tool-call-parser x'], cache: { format: 'nvfp4' as const, keys: 1, args: ['--kv-cache-dtype nvfp4', '--attention-config.indexer_kv_dtype fp8'] } };
     expect(startCommand(hf, { longest: 40_000 }, { tp: 1, cache: 'nvfp4' }, start)).toBe('VLLM_ENGINE_READY_TIMEOUT_S=3600 vllm serve a/b --max-model-len 40000 --kv-cache-dtype nvfp4 --attention-config.indexer_kv_dtype fp8 --tool-call-parser x');
     expect(startCommand(hf, { longest: 40_000 }, { tp: 1, cache: 'fp8' }, start)).toContain('--max-model-len 40000 --kv-cache-dtype fp8 --tool-call-parser x');
+    // On some cards they use other files of the same model.
+    const other = { id: 'c/d', env: [], args: [] };
+    expect([startCommand(hf, { longest: 40_000 }, { tp: 1, cache: 'bf16' }, other), testCommand(hf, t, other)]).toEqual(['vllm serve c/d --max-model-len 40000', testCommand({ ...hf, id: 'c/d' }, t)]);
     // vLLM looks at Hugging Face unless told otherwise.
     const ms = { ...hf, hub: 'modelscope' as const };
     expect(startCommand(ms, { longest: 40_000 }, { tp: 1, cache: 'bf16' })).toBe('VLLM_USE_MODELSCOPE=True vllm serve a/b --max-model-len 40000');

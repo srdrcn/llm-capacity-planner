@@ -241,7 +241,7 @@ const OWN_NAMES: Record<OwnKey, string> = {
 };
 
 const startOf = (app: Ready, shown: Shown & { service: Service }) => startCommand(app.answer.model, app.view.load, shown.service.fleet.way, shown.card.start);
-const commands = (app: Ready, shown: Shown & { service: Service }, test: Test) => `${startOf(app, shown)}\n${testCommand(app.answer.model, test)}`;
+const commands = (app: Ready, shown: Shown & { service: Service }, test: Test) => `${startOf(app, shown)}\n${testCommand(app.answer.model, test, shown.card.start)}`;
 
 const own: Tab = {
   id: 'verim',

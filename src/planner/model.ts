@@ -98,7 +98,9 @@ export function speedShapeOf(config: unknown, m: Pick<PlannerModel, 'facts' | 'l
     for (const r of text.compress_ratios.slice(0, m.shape.layers).map(Number)) ratios[r] = (ratios[r] ?? 0) + 1;
     out.ratios = ratios;
   }
-  const topk = sparseTopkOf(config);
+  // What a search finds: DeepSeek's index_topk, Qwen4's indexer_budget, MiniMax M3's blocks of tokens.
+  const { sparse_topk_blocks: blocks, sparse_block_size: size } = obj(text.sparse_attention_config) ?? {};
+  const topk = sparseTopkOf(config) ?? num(text.indexer_budget) ?? (num(blocks) ?? 0) * (num(size) ?? 0);
   if (topk) out.topk = topk;
   if (m.parallel.linearValueHeads) out.linearHeads = m.parallel.linearValueHeads;
   if (Array.isArray(block)) out.fp8 = block.every((n) => Number(n) > 1) ? 'block' : 'mx';

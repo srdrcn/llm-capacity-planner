@@ -39,9 +39,17 @@ export interface Word {
   refused: boolean;
   /** How it keeps conversations there, when not in the engine's usual way: the settings, and the bytes a search key's value takes. */
   cache?: { format: CacheFormat; keys?: number; args: string[] };
+  /** The checkpoint of the model they keep for this kind of card, where they name one. */
+  instead?: Checkpoint;
   /** For the start command: what comes before it, and more settings. */
   env: string[];
   args: string[];
+}
+
+/** Files of a model, and how its weights are stored in them. */
+export interface Checkpoint {
+  id: string;
+  format: string;
 }
 
 export interface Recipe {
@@ -55,8 +63,10 @@ export interface Recipe {
   from?: string;
   /** NVIDIA hardware they ran it on. */
   tried: string[];
-  /** Checkpoints of the same model they list for NVIDIA cards, and how each stores its weights. */
-  checkpoints: { id: string; format: string }[];
+  /** Checkpoints of the same model they list for NVIDIA cards. */
+  checkpoints: Checkpoint[];
+  /** They also show how to let a small helper guess words ahead for the model to check ("speculative decoding"). */
+  drafts?: true;
   on(gpu: Pick<Gpu, 'id' | 'name'>): Word;
 }
 
@@ -101,19 +111,33 @@ function isIt(key: string, card: string): boolean {
   return key.replace(/_\d+x$/, '').split('_').every((w) => words.includes(w));
 }
 
+/** Settings of attention, which come one by one (`--attention-config.backend X`) or together (`--attention-config '{"backend": "X"}'`). */
+const ATTENTION = '--attention-config';
+
 /** The settings of several lists of words, the later ones on top: `--flag value`, `--flag=value` or `--flag` alone. */
 function settings(lists: unknown[]): Map<string, string | undefined> {
   const out = new Map<string, string | undefined>();
+  const set = (flag: string, value: string | undefined) => out.set(flag.replaceAll('_', '-'), value);
   for (const l of lists) {
     const words = list(l).map(String);
     words.forEach((word, i) => {
       const m = /^(--[^=]+)(?:=(.*))?$/s.exec(word);
       if (!m) return;
       const next = words[i + 1];
-      out.set((m[1] as string).replaceAll('_', '-'), m[2] ?? (next?.startsWith('--') ? undefined : next));
+      const [flag, value] = [m[1] as string, m[2] ?? (next?.startsWith('--') ? undefined : next)];
+      set(flag, value);
+      if (flag.replaceAll('_', '-') === ATTENTION) for (const [k, v] of Object.entries(together(value))) set(`${ATTENTION}.${k}`, String(v));
     });
   }
   return out;
+}
+
+function together(value: string | undefined): Json {
+  try {
+    return obj(JSON.parse(value as string));
+  } catch {
+    return {};
+  }
 }
 
 /** Settings with a value that a start command takes from a recipe: they change neither the memory nor the speed. */
@@ -143,18 +167,32 @@ function argsOf(s: Map<string, string | undefined>): string[] {
 }
 
 const CACHES = new Map<string, CacheFormat>([['fp8', 'fp8'], ['fp8_e4m3', 'fp8'], ['fp8_ds_mla', 'fp8'], ['nvfp4', 'nvfp4'], ['nvfp4_ds_mla', 'nvfp4']]);
-const KEYS = '--attention-config.indexer-kv-dtype';
+/** Bytes a value of a search key takes, by its format. */
+const KEYS = new Map([['fp8', 1], ['nvfp4', 0.5625], ['mxfp4', 0.53125]]);
+/** What a format of the conversations was run with, and may not start without: the search keys' format, the queries', the kernels. */
+const BESIDE = [`${ATTENTION}.indexer_kv_dtype`, `${ATTENTION}.use_prefill_query_quantization`, `${ATTENTION}.mla_prefill_backend`, `${ATTENTION}.backend`, '--attention-backend'];
 
 function cacheOf(s: Map<string, string | undefined>): Word['cache'] {
   const dtype = s.get('--kv-cache-dtype') ?? '';
   const format = CACHES.get(dtype);
   if (!format) return undefined;
-  const fp8Keys = s.get(KEYS) === 'fp8';
-  return { format, ...(fp8Keys ? { keys: 1 } : {}), args: [`--kv-cache-dtype ${dtype}`, ...(fp8Keys ? ['--attention-config.indexer_kv_dtype fp8'] : [])] };
+  const beside = BESIDE.flatMap((flag) => {
+    const value = s.get(flag.replaceAll('_', '-'));
+    return value !== undefined && PLAIN.test(value) ? [`${flag} ${value}`] : [];
+  });
+  const keys = KEYS.get(s.get(`${ATTENTION}.indexer-kv-dtype`) ?? '');
+  return { format, ...(keys ? { keys } : {}), args: [`--kv-cache-dtype ${dtype}`, ...beside] };
+}
+
+/** The files a variant of a recipe is for; undefined for the model's own. */
+function filesOf(variant: unknown): Checkpoint | undefined {
+  const { model_id: id, precision } = obj(variant);
+  return typeof id === 'string' && REPO.test(id) && typeof precision === 'string' ? { id, format: precision } : undefined;
 }
 
 function recipeOf(id: string, raw: Json, whole: Json, profiles: readonly Profile[]): Omit<Recipe, 'exact'> {
   const [meta, model, variants] = [obj(raw.meta), obj(raw.model), Object.values(obj(raw.variants)).map(obj)];
+  const [sisters, usual] = [obj(whole.variants), obj(obj(whole.meta).default_variant)];
   const own = variants.find((v) => nameOf(str(v.model_id) ?? id) === nameOf(id)) ?? {};
   const hardware = obj(meta.hardware);
   const says = (p: Profile) => (lists(own.supported_hardware, p) ? hardware[p.key] : undefined);
@@ -166,11 +204,8 @@ function recipeOf(id: string, raw: Json, whole: Json, profiles: readonly Profile
     ...(updated && /^\d{4}-\d\d-\d\d$/.test(updated) ? { updated } : {}),
     ...(from && /^\d+(\.\d+)+$/.test(from) ? { from } : {}),
     tried: [...new Set(ran.map((p) => p.name))],
-    checkpoints: Object.values(obj(whole.variants)).flatMap((v) => {
-      const { model_id: repo, precision, supported_hardware: on } = obj(v);
-      const forUs = profiles.some((p) => lists(on, p));
-      return typeof repo === 'string' && REPO.test(repo) && typeof precision === 'string' && forUs ? [{ id: repo, format: precision }] : [];
-    }),
+    checkpoints: Object.values(sisters).flatMap((v) => (profiles.some((p) => lists(obj(v).supported_hardware, p)) ? (filesOf(v) ?? []) : [])),
+    ...(obj(raw.features).spec_decoding === undefined ? {} : { drafts: true }),
     on(gpu) {
       const arch = archOf(gpu.id);
       const kin = arch === null ? [] : profiles.filter((p) => p.arch === arch);
@@ -181,12 +216,14 @@ function recipeOf(id: string, raw: Json, whole: Json, profiles: readonly Profile
       const features = ['tool_calling', 'reasoning'].map((f) => obj(obj(raw.features)[f]));
       const s = settings([model.base_args, ...over(raw, 'extra_args'), own.base_args, own.extra_args, ...over(own, 'extra_args'), ...features.flatMap((f) => [f.args, ...over(f, 'args')])]);
       const timeout = [model.base_env, ...over(raw, 'extra_env'), own.extra_env, ...over(own, 'extra_env')].map((e) => Number(obj(e)[TIMEOUT])).filter((n) => Number.isInteger(n) && n > 0);
-      // Of a generation the recipe does not speak of, nothing about its caches is known.
-      const cache = kin.some((p) => says(p) === 'verified' || says(p) === 'supported') ? cacheOf(s) : undefined;
+      // Of a generation the recipe does not speak of, nothing about its caches is known. They are the model's, whatever checkpoint of it runs.
+      const cache = kin.some((p) => hardware[p.key] === 'verified' || hardware[p.key] === 'supported') ? cacheOf(s) : undefined;
+      const instead = filesOf(sisters[keys.flatMap((k) => str(usual[k]) ?? []).at(-1) ?? '']);
       return {
         ...(best ? { tried: { name: best.name, own: mine.includes(best) } } : {}),
         refused: !best && mine.some((p) => says(p) === 'unsupported'),
         ...(cache ? { cache } : {}),
+        ...(instead ? { instead } : {}),
         env: timeout.length > 0 ? [`${TIMEOUT}=${timeout.at(-1)}`] : [],
         args: argsOf(s),
       };

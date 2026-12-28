@@ -318,7 +318,8 @@ export function factsFromHfConfig(raw: unknown, opts: HfConfigFactsOptions = {})
         k: ownDim ?? keyLength ?? 128,
         v: ownDim ?? valueLength ?? 128,
         ...(kind === 'sliding' && window ? { window } : {}),
-        ...(index ? { index, ...(lora ? { fp8: fp8Entry(keyLength as number) } : {}) } : {}),
+        ...(index ? { index } : {}),
+        ...(lora && kind === 'full' && num(c.index_head_dim) ? { sparse: true, fp8: fp8Entry(keyLength as number) } : {}),
         recurrent: kind === 'recurrent',
       };
       return Array.from({ length: passesOf(loop, i) }, () => (conv ? [layer, conv] : [layer])).flat();

@@ -6,7 +6,7 @@ import type { Gpu } from '../planner/hardware';
 import type { Matrices, MatrixFormat } from '../planner/matrices';
 import type { KvLayout } from '../model/types';
 import type { StepCost } from '../sizing/step';
-import { expertTerms, linearTerms, MODULE_WINDOWS, writeTerms, type CardKernels, type ExpertShape, type KvFormat, type Module, type Rates, type WeightKernel } from './tables';
+import { expertTerms, KV_BYTES, linearTerms, MODULE_WINDOWS, writeTerms, type CardKernels, type ExpertShape, type KvFormat, type Module, type Rates, type WeightKernel } from './tables';
 
 /** What the step cost needs to know of a model, beyond its matrices. */
 export interface SpeedShape {
@@ -48,6 +48,12 @@ const MODULE_WEIGHTS: Record<MatrixFormat, string> = { bf16: 'bfloat16', fp8: 'f
 const SMALL_US = 3;
 /** Bandwidth they reach. */
 const SMALL_SHARE = 0.8;
+/**
+ * A layer that searches scores every key it kept before it reads the few entries it found. NVIDIA measured whole layers
+ * of DeepSeek V3.2 (64 query heads) and GLM-5 (32) on four cards, and all say the same: for a request that writes, the
+ * bytes of the keys at 1/1.42 of the memory's speed; for a prompt, 38,000 operations a token and key of 128 values.
+ */
+const SEARCH = { bytes: 1.42, pair: 38_000 / 128 };
 /** INT4 weights are unpacked and multiplied as BF16. NVIDIA did not measure it; 16 runs of Qwen3-32B-AWQ on five cards (FastGPU) put it this much above BF16. */
 const INT4_UNPACK = 1.4;
 
@@ -134,6 +140,9 @@ export function stepCost(k: CardKernels, gpu: Pick<Gpu, 'bandwidthGBs' | 'tflops
     // Modules are measured with short waits between their kernels: never dearer than the same kernels one by one.
     const [wf, rf] = [attentionFixed + (w[0] as number), attentionFixed + (rd[0] as number) + (rd[3] as number)];
     const look = [...MODULE_WINDOWS, null].map((window) => ({ window, write: 0, read: 0 }));
+    // What a module adds with the whole conversation is its search: layers that share one do without.
+    const sparse = (all: boolean) => s.kv.groups.reduce((a, g) => a + (g.index || (all && g.sparse) ? g.layers : 0), 0);
+    const searching = s.ratios || sparse(true) === 0 ? 1 : sparse(false) / sparse(true);
     // A sibling card: its arithmetic for the tokens, its memory for the conversations.
     const [flops, memory] = [k.rates.fp8 / r.fp8, k.rates.bandwidth / r.bandwidth];
     for (const { module: m, layers } of modules) {
@@ -146,7 +155,7 @@ export function stepCost(k: CardKernels, gpu: Pick<Gpu, 'bandwidthGBs' | 'tflops
       const back = [
         [at(a, 4), at(b, 5)],
         [at(a, 5), at(b, 6)],
-        [at(a, 6) + at(a, 7) * heads, at(b, 7) + at(b, 8) * heads],
+        [searching * (at(a, 6) + at(a, 7) * heads), searching * (at(b, 7) + at(b, 8) * heads)],
       ] as [number, number][];
       back.forEach(([write, read], i) => {
         const l = look[i] as (typeof look)[number];
@@ -157,6 +166,11 @@ export function stepCost(k: CardKernels, gpu: Pick<Gpu, 'bandwidthGBs' | 'tflops
     cost.look = look.filter((l) => l.write > 0 || l.read > 0);
   } else
     for (const g of s.kv.groups) {
+      if (g.index && s.topk) {
+        const keys = g.layers * Math.max(1, g.index.heads / tp);
+        const bytes = g.index.bytes ?? g.index.size * KV_BYTES[kv];
+        cost.look.push({ window: null, write: ((keys * SEARCH.bytes * bytes) / r.bandwidth) * 1e6, read: ((keys * SEARCH.pair * g.index.size) / r.bf16) * 1e6 });
+      }
       // A compressor's sums and a search key alone are no attention of their own.
       if (g.bytes || g.keyLength === 0) continue;
       const h = { query: s.heads / tp, kv: s.kv.latent ? g.kvHeads : Math.max(1, g.kvHeads / tp), size: g.keyLength };
@@ -166,7 +180,7 @@ export function stepCost(k: CardKernels, gpu: Pick<Gpu, 'bandwidthGBs' | 'tflops
       cost.read[0] += g.layers * ((rd[0] as number) + (rd[3] as number));
       cost.read[1] += g.layers * (rd[2] as number) * (none[4] as number);
       const every = g.every ?? 1;
-      const found = g.index && s.topk ? s.topk * every : null;
+      const found = (g.index || g.sparse) && s.topk ? s.topk * every : null;
       cost.look.push({ window: g.window ?? found, write: (g.layers * dot(w.slice(1, 3), one.slice(1, 3))) / every, read: (g.layers * (rd[1] as number) * (one[2] as number)) / every });
     }
   if (s.kv.recurrentLayers > 0 && k.recurrent) {
