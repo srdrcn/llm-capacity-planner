@@ -22,8 +22,31 @@ const qwen3 = {
 };
 
 describe('factsFromHfConfig', () => {
-  it('experts a token uses, whatever the lab calls them', () => {
-    for (const key of ['num_experts_per_tok', 'moe_top_k', 'top_k_experts']) expect(factsFromHfConfig({ num_experts: 128, [key]: 8 }), key).toMatchObject({ expertCount: 128, expertUsedCount: 8 });
+  describe('experts, whatever the lab calls them', () => {
+    const experts = (c: Record<string, unknown>) => {
+      const f = factsFromHfConfig(c);
+      return [f.expertCount, f.expertUsedCount, f.expertFeedForwardLength];
+    };
+
+    it('the names vLLM knows for them, and their like; one for all layers or one for each', () => {
+      for (const key of ['num_experts', 'moe_num_experts', 'n_routed_experts', 'num_local_experts']) expect(experts({ [key]: 128 }), key).toEqual([128, undefined, undefined]);
+      for (const key of ['num_experts_per_tok', 'num_experts_per_token', 'n_experts_per_tok', 'moe_top_k', 'moe_topk', 'top_k_experts', 'moe_k', 'top_k']) expect(experts({ num_experts: 128, [key]: 8 }), key).toEqual([128, 8, undefined]);
+      expect(experts({ num_experts: [64, 64], moe_topk: [6, 6], moe_intermediate_size: [1536, 512] })).toEqual([64, 6, 1536]);
+      expect(experts({ num_experts: 64, expert_intermediate_size: 256 })).toEqual([64, undefined, 256]);
+      const kimi = JSON.parse(readFileSync(path.join('data', 'models', 'moonshotai__Kimi-K3', 'config.json'), 'utf8')) as Record<string, unknown>;
+      expect(experts(kimi)).toEqual([896, 16, 3072]);
+    });
+
+    it('not the shared ones, the spare copies, a speculative head, or what sets the sampling', () => {
+      expect(experts({ num_experts: 128, num_experts_per_tok: 8, top_k: 50, mtp_num_experts_per_tok: 2 })).toEqual([128, 8, undefined]);
+      expect(experts({ n_shared_experts: 2, num_redundant_experts: 4, mtp_num_experts: 16, top_k: 50 })).toEqual([undefined, undefined, undefined]);
+      expect(experts({ num_experts: 0, num_experts_per_tok: 0 })).toEqual([0, undefined, undefined]);
+    });
+
+    it('layers with experts of their own (Nemotron puzzle): their mean', () => {
+      const block_configs = [{ block_type: 'mamba' }, { block_type: 'moe', n_routed_experts: 240, num_experts_per_tok: 9, moe_intermediate_size: 2048 }, { block_type: 'moe', n_routed_experts: 432, num_experts_per_tok: 9, moe_intermediate_size: 2560 }, null];
+      expect(experts({ num_experts: 512, block_configs })).toEqual([336, 9, 2304]);
+    });
   });
 
   it('maps a dense transformers config', () => {
@@ -244,6 +267,11 @@ describe('factsFromHfConfig', () => {
       expertFeedForwardLength: 704,
     });
     expect(factsFromHfConfig({ num_hidden_layers: 1, vision_config: { hidden_size: 1280 } }).visionEncoder).toBeUndefined();
+  });
+
+  it('key and value heads by every name vLLM knows', () => {
+    for (const key of ['num_key_value_heads', 'num_attention_groups', 'multi_query_group_num', 'num_kv_heads', 'n_head_kv']) expect(factsFromHfConfig({ num_attention_heads: 32, [key]: 4 }).headCountKv, key).toBe(4);
+    expect(factsFromHfConfig({ num_attention_heads: 32 }).headCountKv).toBe(32);
   });
 
   it('survives junk and alternative key names', () => {

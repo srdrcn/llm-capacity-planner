@@ -148,9 +148,9 @@ export function parseTables(html: string): Spec[] {
     for (const { head, cells } of grid) {
       const [gbs] = numbers(cells[bandwidth] ?? '');
       // "4× 200": several chips on one board, each a card of its own to the engine.
-      if (head || !gbs || /×/.test(cells[bandwidth] as string)) continue;
+      if (head || !gbs || !cells[name] || /×/.test(cells[bandwidth] as string)) continue;
       const board = /pcie|sxm/i.exec(cells[form] ?? '')?.[0].toLowerCase() as Spec['board'];
-      for (const memoryGB of numbers(cells[size] ?? '')) out.push({ tokens: tokens(cells[name] ?? ''), memoryGB, bandwidthGBs: gbs, ...(board ? { board } : {}) });
+      for (const memoryGB of numbers(cells[size] ?? '')) out.push({ tokens: tokens(cells[name]), memoryGB, bandwidthGBs: gbs, ...(board ? { board } : {}) });
     }
   }
   return out;

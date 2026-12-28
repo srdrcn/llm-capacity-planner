@@ -30,6 +30,7 @@ describe('parseSkus', () => {
     const src = `exports.NVIDIA_SKUS = {\n${sku('A', { memory: '[12, 40, 80]', msrp: '1_000' })}${sku('B', { memory: '[8, 16]' })}${sku('C', { msrp: '0' })}${sku('D', { memory: '[]' })}};`;
     expect(parseSkus(src).map((s) => [s.name, s.memoryGB, s.priceUsd])).toEqual([['A', 40, 1000], ['B', 16, 7000]]);
     expect(parseSkus('something else')).toEqual([]);
+    expect(parseSkus('exports.NVIDIA_SKUS = {\n    "E 1": {\n        tflops: 90,\n    },\n};')).toEqual([]);
   });
 });
 
@@ -62,6 +63,15 @@ describe('parseTables', () => {
     expect(of('d870')).toEqual([]);
     expect(parseTables('<table><tr><th>Model</th></tr><tr><td>RTX 9000</td></tr></table>')).toEqual([]);
     expect(parseTables('<table><tr><th>Bandwidth</th></tr><tr><td>5</td></tr></table>')).toEqual([]);
+  });
+
+  it('a cell that spans more rows than there are ends with the table; a row without a name is no card', () => {
+    const head = '<tr><th>Bandwidth (GB/s)</th><th>Size (GB)</th><th>Model</th></tr>';
+    expect(parseTables(`<table>${head}<tr><td rowspan="3">1,500</td><td>48</td><td>RTX 9000</td></tr><tr><td>24</td><td>RTX 9001</td></tr></table>`)).toEqual([
+      { tokens: ['rtx', '9000'], memoryGB: 48, bandwidthGBs: 1500 },
+      { tokens: ['rtx', '9001'], memoryGB: 24, bandwidthGBs: 1500 },
+    ]);
+    expect(parseTables(`<table>${head}<tr><td>1,500</td><td>48</td></tr></table>`)).toEqual([]);
   });
 
   it('a row that ends early has nothing in the columns after', () => {

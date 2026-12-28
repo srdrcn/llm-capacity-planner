@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { factsFromHfConfig, loadShapeFromHfConfig } from '../../src/model/hf-config';
 import type { LoadShape, TensorInfo } from '../../src/model/weights-exact';
-import { indexerDimsOf, modelFamily, parallelShapeFrom, plannerModel, sparseTopkOf, weightFormat } from '../../src/planner/model';
+import { indexerDimsOf, modelFamily, parallelShapeFrom, plannerModel, sparseTopkOf, speedShapeOf, weightFormat } from '../../src/planner/model';
 
 const readJson = (...p: string[]) => JSON.parse(readFileSync(path.join('test', 'fixtures', 'hf', ...p), 'utf8')) as unknown;
 const header = (name: string): TensorInfo[] =>
@@ -144,5 +144,28 @@ describe('plannerModel', () => {
       // 64 × 128 per layer, no window.
       { layers: 36, headDims: 8192 },
     ]);
+  });
+});
+
+describe('speedShapeOf', () => {
+  const down = t('model.layers.0.mlp.down_proj.weight', 'F8_E4M3', [8, 32]);
+  const model = plannerModel({}, { embeddingLength: 8, blockCount: 1, headCount: 2 }, { ...shape0, layers: 1 }, [down], 'lab/model');
+
+  it('keeps the repo it was read from', () => {
+    expect(model.repo).toBe('lab/model');
+    expect(plannerModel({}, {}, shape0, [])).not.toHaveProperty('repo');
+  });
+
+  it('what the settings leave out is left out', () => {
+    const s = speedShapeOf(undefined, model);
+    expect(s).toEqual({ layers: 1, hidden: 8, heads: 2, inner: 0, matrices: { layers: [{ split: 'in', out: 8, in: 32, format: 'fp8', attention: false, count: 1 }] }, kv: model.layout, architectures: [] });
+  });
+
+  it('FP8 in square blocks or in rows of 32, which run on kernels of their own', () => {
+    const fp8 = (weight_block_size: unknown) => speedShapeOf({ quantization_config: { weight_block_size } }, model).fp8;
+    expect(fp8([128, 128])).toBe('block');
+    expect(fp8([1, 32])).toBe('mx');
+    expect(fp8('all')).toBeUndefined();
+    expect(speedShapeOf({ architectures: ['Outer', 3], text_config: { hidden_size: 8, num_hidden_layers: 1, architectures: ['Inner', 'Outer'], quantization_config: { weight_block_size: [128, 128] } } }, model)).toMatchObject({ fp8: 'block', architectures: ['Outer', 'Inner'] });
   });
 });

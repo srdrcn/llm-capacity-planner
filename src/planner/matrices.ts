@@ -59,8 +59,8 @@ export interface MatrixModel {
 
 /** The matrices of a checkpoint. */
 export function matricesOf(tensors: readonly TensorInfo[], shape: LoadShape, model: MatrixModel): Matrices {
-  // Shared-exponent formats (MXFP4, MXFP8) keep an E8M0 scale beside the weight.
-  const mx = new Set(tensors.flatMap((t) => (t.dtype === 'F8_E8M0' ? [t.name.replace(/\.(weight_)?scales?$/, '.weight'), t.name.replace(/scales$/, 'blocks')] : [])));
+  // Shared-exponent formats (MXFP4, MXFP8) keep an E8M0 scale beside the weight, some of them written as whole bytes (Kimi K3).
+  const mx = new Set(tensors.flatMap((t) => (t.dtype === 'F8_E8M0' || (t.dtype === 'U8' && /scales?$/.test(t.name)) ? [t.name.replace(/\.(weight_)?scales?$/, '.weight'), t.name.replace(/\.weight_scale$/, '.weight_packed'), t.name.replace(/scales$/, 'blocks')] : [])));
   const calls = new Map<string, Omit<Matrix, 'count'>>();
   const expertLayers = new Set<string>();
   let expertParams = 0;

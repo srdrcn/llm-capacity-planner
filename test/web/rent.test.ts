@@ -22,6 +22,7 @@ describe('rentsOf', () => {
     const rows = ['nvidia-a,2026-12-21,ON_DEMAND,,1,3,2,2,5,9', 'nvidia-a,2026-12-14,ON_DEMAND,,9,9,9,9,1,1', 'nvidia-b,2026-12-21,ON_DEMAND,,,,,,0,0', 'nvidia-c,,ON_DEMAND,,1,1,1,1,1,1', ',2026-12-21,ON_DEMAND,,1,1,1,1,1,1', 'nvidia-d,2026-12-21,SPOT,,1,1,1,1,1,1'];
     expect([...rentsOf([head, ...rows].join('\n'))]).toEqual([['nvidia-a', { low: 1, usual: 2, clouds: 5 }]]);
     expect(rentsOf('<!doctype html>').size).toBe(0);
+    expect(rentsOf('gpu_slug,min_price,billing_type,provider_count\nnvidia-a,1,ON_DEMAND,2').size).toBe(0);
   });
 });
 

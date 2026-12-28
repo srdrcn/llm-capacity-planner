@@ -155,6 +155,13 @@ describe('HubClient', () => {
     expect(await hub.json('org/m', 'config.json')).toEqual({ hidden_size: 8 });
   });
 
+  it('reads a small text file as it is, of the revision asked for', async () => {
+    const { hub } = client({ [`${BASE}/org/m/resolve/main/chat_template.jinja`]: () => new Response('{{ a }}\n'), [`${BASE}/org/m/resolve/v2/chat_template.jinja`]: () => new Response('{{ b }}') });
+    expect(await hub.text('org/m', 'chat_template.jinja')).toBe('{{ a }}\n');
+    expect(await hub.text('org/m', 'chat_template.jinja', 'v2')).toBe('{{ b }}');
+    await expect(hub.text('org/m', 'none.txt')).rejects.toThrow('HTTP 404');
+  });
+
   it('reads a safetensors header with one Range request, or two when it is long, from servers that honour Range or not', async () => {
     const header = { __metadata__: { format: 'pt' }, w: { dtype: 'BF16', shape: [2, 2], data_offsets: [0, 8] } };
     const first = `bytes=0-${HEAD_BYTES - 1}`;

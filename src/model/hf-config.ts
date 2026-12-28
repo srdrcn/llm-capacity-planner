@@ -54,6 +54,9 @@ const HYBRID_KIND: Record<string, LayerKind> = { '*': 'full', M: 'recurrent', '-
 
 const list = (v: unknown): unknown[] | undefined => (Array.isArray(v) ? v : undefined);
 
+/** Key and value heads, by the names vLLM knows for them. */
+const kvHeadsOf = (c: Json): number | undefined => num(c.num_key_value_heads) ?? num(c.num_attention_groups) ?? num(c.multi_query_group_num) ?? num(c.num_kv_heads) ?? num(c.n_head_kv);
+
 /** Layers of the stack: stated, or counted where the kind of each is listed. */
 const layerCount = (c: Json): number | undefined => num(c.num_hidden_layers) ?? num(c.n_layer) ?? num(c.num_layers) ?? list(c.layers_block_type)?.length;
 
@@ -66,6 +69,34 @@ function statefulLayers(c: Json, n: number): ((i: number) => boolean) | undefine
   if (full) return (i) => !full.includes(i + 1);
   const group = num(c.layer_group_size);
   return group ? (i) => (i + 1) % group !== 0 && i < n - (n % group) : undefined;
+}
+
+/** The first setting with such a name that is a number, or a list of them, one for each layer (Hunyuan, Ernie). */
+const named = (c: Json, name: RegExp): number | undefined =>
+  Object.keys(c)
+    .filter((key) => name.test(key))
+    .map((key) => num(c[key]) ?? num(list(c[key])?.[0]))
+    .find((n) => n !== undefined);
+
+const EXPERTS = /^(num|n|moe_num)_((local|routed)_)?experts$/;
+const EXPERTS_A_TOKEN = [/^((num|n|moe)_)*experts?_per_tok(en)?$/, /^(moe_top_?k|top_?k_experts|moe_k)$/, /^top_?k$/];
+
+/**
+ * Experts of a layer, how many of them a token uses, and their inner size, by the pattern of their names: every lab has its
+ * own, and a speculative head's are not meant. NVIDIA's "puzzle" models give each layer its own numbers: their mean.
+ */
+function expertsOf(c: Json): { count?: number; used?: number; inner?: number } {
+  const layers = (list(c.block_configs) ?? []).map(obj).filter((b): b is Json => b !== undefined && named(b, EXPERTS) !== undefined);
+  const read = (...names: RegExp[]): number | undefined => {
+    const all = (layers.length > 0 ? layers : [c]).flatMap((of) => names.map((name) => named(of, name)).find((n) => n !== undefined) ?? []);
+    return all.length > 0 ? Math.round(all.reduce((a, n) => a + n, 0) / all.length) : undefined;
+  };
+  const out: ReturnType<typeof expertsOf> = {};
+  const [count, used, inner] = [read(EXPERTS), read(...EXPERTS_A_TOKEN), read(/^(moe|expert)_intermediate_size$/)];
+  if (count !== undefined) out.count = count;
+  if (count && used !== undefined) out.used = used;
+  if (inner !== undefined) out.inner = inner;
+  return out;
 }
 
 /** Per-layer kind from the many ways transformers configs describe hybrid / SWA stacks. */
@@ -215,17 +246,18 @@ export function factsFromHfConfig(raw: unknown, opts: HfConfigFactsOptions = {})
   const hidden = num(c.hidden_size) ?? num(c.n_embd) ?? num(c.d_model);
   const heads = num(c.num_attention_heads) ?? num(c.n_head);
   const layers = layerCount(c);
-  const kvHeadsRaw = num(c.num_key_value_heads) ?? num(c.num_attention_groups) ?? num(c.multi_query_group_num) ?? heads;
+  const kvHeadsRaw = kvHeadsOf(c) ?? heads;
   const headDim = num(c.head_dim) ?? (hidden && heads ? Math.floor(hidden / heads) : undefined);
   set('embeddingLength', hidden);
   set('headCount', heads);
   set('blockCount', layers);
   set('contextLength', num(c.max_position_embeddings) ?? num(c.n_positions) ?? num(c.seq_length));
-  set('expertCount', num(c.num_experts) ?? num(c.num_local_experts) ?? num(c.n_routed_experts) ?? num(c.moe_num_experts));
-  set('expertUsedCount', num(c.num_experts_per_tok) ?? num(c.moe_top_k) ?? num(c.top_k_experts));
+  const experts = expertsOf(c);
+  set('expertCount', experts.count);
+  set('expertUsedCount', experts.used);
   set('vocabSize', num(c.vocab_size));
   set('feedForwardLength', num(c.intermediate_size));
-  set('expertFeedForwardLength', num(c.moe_intermediate_size) ?? num(c.expert_intermediate_size));
+  set('expertFeedForwardLength', experts.inner);
   const vision = obj(top.vision_config);
   const visionHidden = num(vision?.hidden_size) ?? num(vision?.embed_dim);
   const visionLayers = num(vision?.num_hidden_layers) ?? num(vision?.depth);
@@ -319,7 +351,7 @@ export function loadShapeFromHfConfig(raw: unknown): LoadShape {
     rope: ropeCaches(c, heads),
   };
   if (heads) shape.heads = heads;
-  const kv = num(c.num_key_value_heads) ?? num(c.num_attention_groups) ?? num(c.multi_query_group_num) ?? heads;
+  const kv = kvHeadsOf(c) ?? heads;
   if (kv) shape.kvHeads = kv;
   if (lora) shape.mla = { kvLoraRank: lora, qkNope: num(c.qk_nope_head_dim) ?? 128, vHead: num(c.v_head_dim) ?? 128 };
   return shape;
