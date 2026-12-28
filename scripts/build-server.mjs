@@ -1,18 +1,31 @@
-// Bundles the web service (src/server.ts) into one ES module. Models and cards are read live: no data goes with it.
-//   npm run build:server          -> out/server.mjs
+// Bundles the web service (src/server.ts) into out/server/: server.mjs, and the planner in a chunk of its own that only
+// the computing thread loads. Models and cards are read live: no data goes with it.
+//   npm run build:server          -> out/server/server.mjs
 //   npm run serve                 -> build, then start it (PORT, default 8080)
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { define, root } from './cli-name.mjs';
 
-const outDir = process.env.OUT_DIR ? path.resolve(process.env.OUT_DIR) : path.join(root, 'out');
-mkdirSync(outDir, { recursive: true });
-const outfile = path.join(outDir, 'server.mjs');
+const outdir = process.env.OUT_DIR ? path.resolve(process.env.OUT_DIR) : path.join(root, 'out', 'server');
+mkdirSync(outdir, { recursive: true });
+// Chunks carry a hash in their name: the ones of an earlier build go.
+for (const f of readdirSync(outdir)) if (/^(service|chunk)-\w+\.mjs(\.map)?$/.test(f)) rmSync(path.join(outdir, f));
+const outfile = path.join(outdir, 'server.mjs');
+/** The ready-made reports are the command's: the service never prints them, and they are more than half of the bundle. */
+const withoutReports = {
+  name: 'without-reports',
+  setup: (b) => {
+    b.onLoad({ filter: /[\\/]data[\\/]report\.json$/ }, () => ({ contents: '{}', loader: 'json' }));
+  },
+};
 await build({
   entryPoints: [path.join(root, 'src', 'server.ts')],
-  outfile,
+  outdir,
+  outExtension: { '.js': '.mjs' },
+  splitting: true,
+  plugins: [withoutReports],
   bundle: true,
   platform: 'node',
   target: 'node22',

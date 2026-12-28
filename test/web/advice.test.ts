@@ -26,7 +26,7 @@ function site(repos: Record<string, FakeRepo>, over: Partial<ModelSource> = {}):
     ...over,
   };
 }
-const ask = (body: unknown, ...sources: ModelSource[]) => advise(body, { sources, cards, plan: { cacheDir: tmp.dir, platform: 'linux', localGpu: () => Promise.resolve(undefined) } });
+const ask = (body: unknown, ...sources: ModelSource[]) => advise(body, { sources, cards, plan: { cacheDir: tmp.dir, platform: 'linux' } });
 const good = async (body: unknown, ...sources: ModelSource[]): Promise<Advice> => {
   const r = await ask(body, ...sources);
   if (!r.ok) throw new Error(`${r.problem}: ${r.detail}`);

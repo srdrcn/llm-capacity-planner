@@ -143,8 +143,58 @@ export function ppStarts(layers: number, pp: number): number[] {
   return starts;
 }
 
+/** What a tensor's name says about where it goes, the same for every split. */
+interface Placed {
+  bytes: number;
+  role: TensorRole;
+  /** A norm or the bias of a row-parallel layer: whole on every GPU, in the vision tower too. */
+  whole: boolean;
+  lmHead: boolean;
+  rows: number;
+  /** Its layer; without one, whether it goes with the last pipeline stage (final norm, LM head) or the first. */
+  layer?: number;
+  last: boolean;
+}
+
+interface Placement {
+  shape: LoadShape;
+  placed: Placed[];
+  unknownDtypes: string[];
+}
+
+const placements = new WeakMap<readonly TensorInfo[], Placement>();
+
+/** Every tensor placed by its name, once per checkpoint: a large one has 100 000+ and is split in many ways. */
+function placementOf(tensors: readonly TensorInfo[], shape: LoadShape): Placement {
+  const known = placements.get(tensors);
+  if (known?.shape === shape) return known;
+  const p: Placement = { shape, placed: [], unknownDtypes: [] };
+  for (const t of tensors) {
+    const bytes = tensorBytes(t);
+    if (bytes === undefined) {
+      if (!p.unknownDtypes.includes(t.dtype)) p.unknownDtypes.push(t.dtype);
+      continue;
+    }
+    // The vision tower goes with the first stage, whatever its layers.
+    const vision = VISION_RE.test(t.name);
+    const layer = vision ? null : LAYER_RE.exec(t.name);
+    p.placed.push({
+      bytes,
+      role: tensorRole(t.name, shape),
+      whole: NORM_RE.test(t.name) || ROW_BIAS_RE.test(t.name),
+      lmHead: /(^|\.)lm_head\.weight$/.test(t.name),
+      rows: t.shape[0] ?? 1,
+      ...(layer ? { layer: Number(layer[1]) } : {}),
+      last: !vision && /(^|\.)(lm_head|norm)\.weight$|^output\.weight$/.test(t.name),
+    });
+  }
+  placements.set(tensors, p);
+  return p;
+}
+
 /** The weights one of `tp` GPUs holds (module comment), from the tensors of every checkpoint file. */
 export function weightsPerGpu(tensors: readonly TensorInfo[], shape: LoadShape, opts: WeightsOptions): WeightsPerGpu {
+  const placement = placementOf(tensors, shape);
   const tp = Math.max(1, Math.floor(opts.tp));
   const kvHeads = shape.kvHeads ?? shape.heads ?? 1;
   const kvShare = Math.max(1, Math.floor(kvHeads / tp)) / kvHeads;
@@ -162,26 +212,19 @@ export function weightsPerGpu(tensors: readonly TensorInfo[], shape: LoadShape, 
     checkpointBytes: 0,
     skippedBytes: { mtp: 0, vision: 0 },
     tensors: tensors.length,
-    unknownDtypes: [],
+    unknownDtypes: [...placement.unknownDtypes],
   };
   const pp = Math.max(1, Math.floor(opts.pp ?? 1));
   const firstLayer = ppStarts(shape.layers, pp);
   const stages = new Array<number>(pp).fill(0);
-  const stageOf = (name: string): number => {
-    if (VISION_RE.test(name)) return 0;
-    const layer = LAYER_RE.exec(name);
-    if (layer) return firstLayer.filter((start) => start <= Number(layer[1])).length - 1;
+  const stageOf = (t: Placed): number => {
+    if (t.layer !== undefined) return firstLayer.filter((start) => start <= (t.layer as number)).length - 1;
     // The last stage holds the final norm and the LM head; the first the embedding and the towers.
-    return /(^|\.)(lm_head|norm)\.weight$|^output\.weight$/.test(name) ? pp - 1 : 0;
+    return t.last ? pp - 1 : 0;
   };
-  for (const t of tensors) {
-    const bytes = tensorBytes(t);
-    if (bytes === undefined) {
-      if (!out.unknownDtypes.includes(t.dtype)) out.unknownDtypes.push(t.dtype);
-      continue;
-    }
+  for (const t of placement.placed) {
+    const { bytes, role } = t;
     out.checkpointBytes += bytes;
-    const role = tensorRole(t.name, shape);
     let gpu: number;
     switch (role) {
       case 'mtp':
@@ -189,7 +232,7 @@ export function weightsPerGpu(tensors: readonly TensorInfo[], shape: LoadShape, 
         continue;
       case 'vision': {
         // The towers use the same parallel layers: split, with their norms replicated.
-        const v = NORM_RE.test(t.name) || ROW_BIAS_RE.test(t.name) ? bytes : bytes / tp;
+        const v = t.whole ? bytes : bytes / tp;
         out.visionBytesIfLoaded += v;
         if (opts.textOnly) {
           out.skippedBytes.vision += bytes;
@@ -201,8 +244,8 @@ export function weightsPerGpu(tensors: readonly TensorInfo[], shape: LoadShape, 
       }
       case 'vocab': {
         // A tied model loads the embedding once (vLLM skips a checkpoint's lm_head copy).
-        if (shape.tiedEmbeddings && /(^|\.)lm_head\.weight$/.test(t.name)) continue;
-        const rows = t.shape[0] ?? 1;
+        if (shape.tiedEmbeddings && t.lmHead) continue;
+        const { rows } = t;
         const per = bytes / rows;
         gpu = (pad64(rows) / tp) * per;
         out.vocabPaddingBytes += ((pad64(rows) - rows) / tp) * per;
@@ -221,7 +264,7 @@ export function weightsPerGpu(tensors: readonly TensorInfo[], shape: LoadShape, 
       default:
         gpu = bytes / tp;
     }
-    const stage = stageOf(t.name);
+    const stage = stageOf(t);
     stages[stage] = (stages[stage] as number) + gpu;
     // A tied LM head on its own last stage is a copy of the embedding there.
     if (pp > 1 && role === 'vocab' && shape.tiedEmbeddings) stages[pp - 1] = (stages[pp - 1] as number) + gpu;

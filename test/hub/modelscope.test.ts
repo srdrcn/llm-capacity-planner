@@ -94,8 +94,7 @@ describe('as a hub', () => {
     expect(await c.json('org/m', 'config.json', 'main')).toEqual({ whole: true });
     expect((await c.safetensorsHeader('org/m', 'model.safetensors', 'main')).header).toMatchObject({ w: { dtype: 'BF16' } });
     expect(seen.map((s) => s.path)).toContain('/models/org/m/resolve/master/config.json');
-    // The header came with the first request of the file.
-    expect(seen.filter((s) => s.path.endsWith('model.safetensors'))).toHaveLength(1);
+    expect(seen.find((s) => s.path.endsWith('model.safetensors'))?.headers.range).toMatch(/^bytes=0-/);
     for (const s of seen) expect(s.headers).not.toHaveProperty('authorization');
     expect(JSON.stringify(seen)).not.toContain('hf_secret');
   });
@@ -108,13 +107,6 @@ describe('as a hub', () => {
     // The page may vanish between the listing and the reading.
     const gone = site({ '/api/v1/models/mirror/big-model': () => new Response('', { status: 404 }) });
     expect(await client(gone.hub).info('lab/Big-Model')).toMatchObject({ tags: ['safetensors'] });
-  });
-
-  it('reads a header longer than the first request in a second one', async () => {
-    const long = safetensorsStart({ __metadata__: { pad: 'x'.repeat(200_000) }, w: { dtype: 'BF16', shape: [2], data_offsets: [0, 4] } });
-    const { hub, seen } = site({}, long);
-    expect((await client(hub).safetensorsHeader('org/m', 'model.safetensors', 'main')).header).toHaveProperty('w');
-    expect(seen.filter((s) => s.path.endsWith('model.safetensors')).map((s) => s.headers.range)).toEqual(['bytes=0-131071', expect.stringMatching(/^bytes=8-/)]);
   });
 
   it('answers 404 for a repo or an address it does not know, and the status of a site that refuses', async () => {

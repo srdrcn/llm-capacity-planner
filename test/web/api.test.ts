@@ -16,7 +16,6 @@ const deps = (over: Partial<Parameters<typeof plan>[1]> = {}) => ({
   cacheDir: tmp.dir,
   platform: 'linux' as const,
   builtin: catalogBuiltin(),
-  localGpu: () => Promise.resolve(undefined),
   ...over,
 });
 const MODEL = 'Qwen/Qwen3.8-27B';
@@ -33,6 +32,8 @@ describe('plan request', () => {
     expect(r).toMatchObject({ ok: false, status: 400 });
     expect(r.ok || r.message).toMatch(/model/);
     expect(await plan(null, deps(), GPUS)).toMatchObject({ ok: false, status: 400 });
+    // A model is a name, never an option handed to the command.
+    expect(await plan({ model: '--refresh' }, deps(), GPUS)).toMatchObject({ ok: false, status: 400 });
     expect((await plan(null, deps(), GPUS) as { message: string }).message).toMatch(/^body:/);
   });
 

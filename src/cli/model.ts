@@ -1,6 +1,6 @@
 /**
  * What the command reads of a Hugging Face model, without downloading the weights: config.json,
- * the weights index, and the JSON header of every safetensors file (two Range requests each).
+ * the weights index, and the JSON header of every safetensors file (one or two Range requests each).
  */
 import path from 'node:path';
 import { precisionFromConfig, type SafetensorsVariant } from '../hub/formats';
@@ -43,13 +43,21 @@ export async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (it
   return out;
 }
 
+/** Whether the files are all the parts of one set ("model-00001-of-00012.safetensors"…): an index only names them. */
+function wholeSet(files: readonly HubFile[]): boolean {
+  const names = files.map((f) => path.posix.basename(f.path));
+  const m = /^(.*-)\d+(-of-(\d+)\.safetensors)$/.exec(names[0] as string);
+  return m !== null && names.length === Number(m[3]) && names.every((n) => n.startsWith(m[1] as string) && n.endsWith(m[2] as string));
+}
+
 /**
  * The weight files vLLM loads: with a `*.safetensors.index.json`, only the files its weight_map names
- * (vLLM's filter_duplicate_safetensors_files: a repo's `consolidated.safetensors` copy is left out).
+ * (vLLM's filter_duplicate_safetensors_files: a repo's `consolidated.safetensors` copy is left out). The index of a
+ * large model takes megabytes: it is read only when it can leave a file out.
  */
 export async function loadedWeightFiles(hub: HubClient, repo: string, revision: string, variant: SafetensorsVariant<HubFile>): Promise<HubFile[]> {
   const index = variant.files.find((f) => f.path.endsWith('.safetensors.index.json'));
-  if (!index) return variant.weights;
+  if (!index || wholeSet(variant.weights)) return variant.weights;
   const raw = (await hub.json(repo, index.path, revision)) as { weight_map?: Record<string, unknown> } | null;
   const used = new Set(Object.values(raw?.weight_map ?? {}).map(String));
   const files = variant.weights.filter((f) => used.has(path.posix.basename(f.path)));

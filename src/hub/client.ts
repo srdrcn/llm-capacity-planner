@@ -34,6 +34,8 @@ export interface HubClientOptions {
 
 /** A safetensors JSON header larger than this is refused (real ones are a few MB at most). */
 export const SAFETENSORS_HEADER_MAX = 100 * 1024 * 1024;
+/** What the first request of a weight file reads: the whole header of most files. */
+export const HEAD_BYTES = 128 * 1024;
 
 const SEARCH_EXPAND = ['gated', 'cardData', 'safetensors', 'pipeline_tag', 'tags'];
 
@@ -213,16 +215,19 @@ export class HubClient {
 
   /**
    * The JSON header of a safetensors file (8-byte little-endian length, then the JSON with each tensor's
-   * dtype and shape), read with two small Range requests: the weights are never downloaded.
+   * dtype and shape), read with one Range request, or two when it is long: the weights are never downloaded.
    */
   async safetensorsHeader(repo: string, file: string, revision = 'main'): Promise<{ header: unknown; headerBytes: number }> {
     const url = this.resolveUrl(repo, revision, file);
-    const head = await this.range(url, repo, 0, 7);
-    const len = head.length === 8 ? Number(new DataView(head.buffer, head.byteOffset, 8).getBigUint64(0, true)) : 0;
+    const head = await this.range(url, repo, 0, HEAD_BYTES - 1);
+    const len = head.length >= 8 ? Number(new DataView(head.buffer, head.byteOffset, 8).getBigUint64(0, true)) : 0;
     if (len <= 1 || len > SAFETENSORS_HEADER_MAX) throw new AppError('MODEL_INVALID', `Bad safetensors header in ${repo}/${file}`, { params: { repo } });
-    const body = await this.range(url, repo, 8, 8 + len - 1);
+    const end = 8 + len;
+    const body = [head.subarray(8, end)];
+    if (end > head.length && head.length === HEAD_BYTES) body.push(await this.range(url, repo, HEAD_BYTES, end - 1));
     try {
-      return { header: JSON.parse(new TextDecoder().decode(body)) as unknown, headerBytes: len };
+      const text = new TextDecoder();
+      return { header: JSON.parse(body.map((b) => text.decode(b, { stream: true })).join('')) as unknown, headerBytes: len };
     } catch (e) {
       throw new AppError('MODEL_INVALID', `Bad safetensors header in ${repo}/${file}: ${errorMessage(e)}`, { params: { repo }, cause: e });
     }

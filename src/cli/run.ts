@@ -82,7 +82,8 @@ export function customGpu(name: string, totalMiB: number): Gpu {
 export interface PlanDeps {
   fetch: typeof fetch;
   env: Record<string, string | undefined>;
-  localGpu: () => Promise<LocalGpu | undefined>;
+  /** The card of this computer, asked for with --this-pc. */
+  localGpu?: () => Promise<LocalGpu | undefined>;
   out: (text: string) => void;
   writeFile: (file: string, content: string) => Promise<void>;
   /** https://huggingface.co (tests: a fake hub). */
@@ -240,7 +241,7 @@ export async function runPlan(argv: readonly string[], deps: PlanDeps): Promise<
     const counts = a.count ? [a.count] : DEFAULT_COUNTS;
     const users = a.users !== undefined ? { total: a.users, concurrent: Math.max(1, Math.ceil(a.users * workload.activeShare)), active: workload.activeShare } : undefined;
     // This PC's card is one line of the overview (planned apart when the list leaves it out).
-    const local = a.thisPc ? await deps.localGpu() : undefined;
+    const local = a.thisPc ? await deps.localGpu?.() : undefined;
     let localCard: Gpu | undefined;
     if (local) {
       const plain = local.name.replace(/^NVIDIA (GeForce )?/i, '');

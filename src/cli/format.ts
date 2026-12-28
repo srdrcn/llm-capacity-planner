@@ -5,10 +5,18 @@
  */
 import type { Measure, Precision } from './figures';
 
+/** One formatter for each number of decimals: making one costs far more than using it. */
+const formatters = new Map<number, Intl.NumberFormat>();
+function formatter(digits: number): Intl.NumberFormat {
+  const f = formatters.get(digits) ?? new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  formatters.set(digits, f);
+  return f;
+}
+
 /** A number with `digits` decimals ("1,234.5"). */
-export const num = (n: number, digits = 1) => n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const num = (n: number, digits = 1) => formatter(digits).format(n);
 /** An integer ("1,234"). */
-export const int = (n: number) => Math.round(n).toLocaleString('en-US');
+export const int = (n: number) => formatter(0).format(Math.round(n));
 
 /** GiB (2^30 bytes, the unit nvidia-smi and CUDA count in) with one decimal. */
 export const gb = (n: number) => num(n);

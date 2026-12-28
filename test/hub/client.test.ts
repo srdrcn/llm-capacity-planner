@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fileKind, HubClient, hubHttpError, readCapped, SAFETENSORS_HEADER_MAX, toHubFile, toHubModel } from '../../src/hub/client';
+import { fileKind, HEAD_BYTES, HubClient, hubHttpError, readCapped, SAFETENSORS_HEADER_MAX, toHubFile, toHubModel } from '../../src/hub/client';
 
 const BASE = 'https://hub.test';
 
@@ -155,13 +155,18 @@ describe('HubClient', () => {
     expect(await hub.json('org/m', 'config.json')).toEqual({ hidden_size: 8 });
   });
 
-  it('reads a safetensors header with two Range requests, from servers that honour Range or not', async () => {
+  it('reads a safetensors header with one Range request, or two when it is long, from servers that honour Range or not', async () => {
     const header = { __metadata__: { format: 'pt' }, w: { dtype: 'BF16', shape: [2, 2], data_offsets: [0, 8] } };
-    const bytes = safetensors(header);
-    for (const honour of [true, false]) {
-      const { hub, calls } = client({ [`${BASE}/org/m/resolve/main/model.safetensors`]: served(bytes, honour) }, 't');
-      expect(await hub.safetensorsHeader('org/m', 'model.safetensors')).toEqual({ header, headerBytes: bytes.length - 8 });
-      expect(calls.map((c) => new Headers(c.init?.headers).get('range'))).toEqual(['bytes=0-7', `bytes=8-${bytes.length - 1}`]);
+    const first = `bytes=0-${HEAD_BYTES - 1}`;
+    // A letter of two bytes lies across the two requests.
+    const long = { ...header, __metadata__: { pad: `${'x'.repeat(HEAD_BYTES - 8 - '{"__metadata__":{"pad":"'.length - 1)}é${'y'.repeat(50_000)}` } };
+    for (const [h, end] of [[header, 0], [long, 1]] as const) {
+      const bytes = safetensors(h);
+      for (const honour of [true, false]) {
+        const { hub, calls } = client({ [`${BASE}/org/m/resolve/main/model.safetensors`]: served(bytes, honour) }, 't');
+        expect(await hub.safetensorsHeader('org/m', 'model.safetensors')).toEqual({ header: h, headerBytes: bytes.length - 8 });
+        expect(calls.map((c) => new Headers(c.init?.headers).get('range'))).toEqual(end ? [first, `bytes=${HEAD_BYTES}-${bytes.length - 1}`] : [first]);
+      }
     }
   });
 

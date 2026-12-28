@@ -13,8 +13,8 @@ const tokens = z.union([z.number().int().positive(), z.string().regex(/^\d+(\.\d
 
 export const planRequestSchema = z
   .object({
-    /** Hugging Face repo id, e.g. "Qwen/Qwen3-32B" (or words to search for). */
-    model: z.string().trim().min(1).max(200),
+    /** Hugging Face repo id, e.g. "Qwen/Qwen3-32B" (or words to search for); never an option of the command. */
+    model: z.string().trim().regex(/^[^-]/).max(200),
     /** Context of one request: prompt + history + answer ("128k" or a number). Default: the model's maximum. */
     tokens: tokens.optional(),
     /** Tokens of a typical request, which sizes the KV cache shared by concurrent requests. Default: half the context. */

@@ -47,6 +47,15 @@ describe('loadedWeightFiles', () => {
     expect((await loadedWeightFiles(hub, 'a/b', 'main', await variantOf(hub, 'a/b'))).map((f) => f.path)).toEqual(['model-00001-of-00002.safetensors', 'model-00002-of-00002.safetensors']);
   });
 
+  it('the whole of one numbered set: every file, without reading the index', async () => {
+    const seen: { url: string }[] = [];
+    const parts = files.filter((f) => !f.path.startsWith('consolidated'));
+    const repo: FakeRepo = { files: [...parts, { path: 'model.safetensors.index.json', size: 1 }], configs: { '': {} } };
+    const hub = hubOf({ 'a/b': repo }, seen);
+    expect(await loadedWeightFiles(hub, 'a/b', 'main', await variantOf(hub, 'a/b'))).toHaveLength(2);
+    expect(seen.some((s) => s.url.includes('index.json'))).toBe(false);
+  });
+
   it('an index naming none of the files, or with no weight_map: every weight file', async () => {
     for (const index of [{ weight_map: { x: 'other.safetensors' } }, {}]) {
       const hub = hubOf({ 'a/b': withIndex(index) });
@@ -69,8 +78,8 @@ describe('readRemoteModel', () => {
     expect(m.facts.contextLength).toBe(40_960);
     expect(m.precision).toBe('BF16');
     expect(m.shape).toBeDefined();
-    // Two Range reads per file.
-    expect(seen.filter((s) => s.url.endsWith('.safetensors'))).toHaveLength(10);
+    // One Range read per file: these headers are short.
+    expect(seen.filter((s) => s.url.endsWith('.safetensors'))).toHaveLength(5);
   });
 
   it('a variant folder: its own config; no precision when the config names none', async () => {

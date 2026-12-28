@@ -10,9 +10,6 @@
 
 export const MODELSCOPE = 'https://www.modelscope.cn';
 
-/** Bytes read with a safetensors file's first request: most headers are whole in it, and need no second one. */
-const HEAD_BYTES = 128 * 1024;
-
 /** How long a repo's place is remembered. */
 const REMEMBERED_MS = 60 * 60 * 1000;
 
@@ -69,7 +66,6 @@ interface RawListed {
 export function modelscopeHub(inner: typeof fetch, base = MODELSCOPE): ModelscopeHub {
   const origin = new URL(base).origin;
   const located = new Map<string, Promise<{ id: string; info?: Info } | undefined>>();
-  const heads = new Map<string, Uint8Array>();
 
   /** GET as JSON; undefined on 404. No header of the caller is passed on (a Hugging Face token never leaves). */
   const get = async (path: string): Promise<Record<string, unknown> | undefined> => {
@@ -121,23 +117,6 @@ export function modelscopeHub(inner: typeof fetch, base = MODELSCOPE): Modelscop
     return found;
   };
 
-  /** Bytes of a file: the first request of a safetensors file reads ahead, the header's own range is cut from it. */
-  const range = async (url: string, wanted: string): Promise<Response> => {
-    const m = /^bytes=(\d+)-(\d+)$/.exec(wanted);
-    if (!m) return inner(url);
-    const [from, to] = [Number(m[1]), Number(m[2])];
-    const part = (bytes: Uint8Array) => new Response(bytes.slice(from, to + 1), { status: 206 });
-    const kept = heads.get(url);
-    heads.delete(url);
-    if (kept && to < kept.length) return part(kept);
-    if (from > 0) return inner(url, { headers: { range: wanted } });
-    const res = await inner(url, { headers: { range: `bytes=0-${HEAD_BYTES - 1}` } });
-    if (res.status !== 206) return res;
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    heads.set(url, bytes);
-    return part(bytes);
-  };
-
   const answer = async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
     const url = new URL(String(input));
     const path = decodeURIComponent(url.pathname);
@@ -154,7 +133,8 @@ export function modelscopeHub(inner: typeof fetch, base = MODELSCOPE): Modelscop
     if (file) {
       // The hub's "main" is "master" here.
       const revision = file[2] === 'main' ? 'master' : (file[2] as string);
-      return range(`${origin}/models/${real}/resolve/${encodeURIComponent(revision)}/${(file[3] as string).split('/').map(encodeURIComponent).join('/')}`, new Headers(init?.headers).get('range') ?? '');
+      const range = new Headers(init?.headers).get('range');
+      return inner(`${origin}/models/${real}/resolve/${encodeURIComponent(revision)}/${(file[3] as string).split('/').map(encodeURIComponent).join('/')}`, range ? { headers: { range } } : {});
     }
     if (api?.[2]?.startsWith('/tree/')) {
       const files = (await get(`/api/v1/models/${real}/repo/files?Revision=master&Recursive=true`))?.Data as { Files: { Path: string; Size: number; Sha256?: string; Type: string }[] } | undefined;

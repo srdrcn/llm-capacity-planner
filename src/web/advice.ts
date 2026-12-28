@@ -204,7 +204,7 @@ export function recommend(plan: Plan, cards: readonly Card[], load: Load, asked?
 export interface AdviceDeps {
   sources: readonly ModelSource[];
   cards: readonly Card[];
-  plan: Pick<PlanDeps, 'cacheDir' | 'cachePolicy' | 'platform' | 'localGpu'>;
+  plan: Pick<PlanDeps, 'cacheDir' | 'cachePolicy' | 'platform'>;
 }
 
 /** How a site did while a model was read from it. */

@@ -57,11 +57,11 @@ export function cachedFetch(inner: typeof fetch, opts: CacheOptions): typeof fet
     const cached = await readFile(file, 'utf8')
       .then((t) => JSON.parse(t) as Entry)
       .catch(() => undefined);
-    const replay = (e: Entry, from: 'network' | 'cache' = 'cache') => {
-      const body = Buffer.from(e.body, 'base64');
+    const answer = (e: Omit<Entry, 'body'>, body: Buffer<ArrayBuffer>, from: 'network' | 'cache') => {
       opts.onRead?.(body.length, from);
       return new Response(body, { status: e.status, headers: e.headers });
     };
+    const replay = (e: Entry) => answer(e, Buffer.from(e.body, 'base64'), 'cache');
     if (cached && (opts.offline || (!opts.refresh && now() - cached.savedAt < maxAge))) return replay(cached);
     if (opts.offline) throw new Error(`offline: ${url} is not in the local cache`);
     let res: Response;
@@ -86,6 +86,6 @@ export function cachedFetch(inner: typeof fetch, opts: CacheOptions): typeof fet
       .then(() => writeFile(tmp, JSON.stringify(entry)))
       .then(() => rename(tmp, file))
       .catch(() => undefined);
-    return replay(entry, 'network');
+    return answer(entry, body, 'network');
   }) as typeof fetch;
 }
