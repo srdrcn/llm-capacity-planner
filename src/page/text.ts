@@ -256,13 +256,14 @@ export function notesOf(s: State, a: ModelAnswer, v: View, shown: Shown): string
   const notes: string[] = [];
   if (service && service.fleet.cards < cards) notes.push(`Model ${num(service.fleet.way.tp)} karta bölündüğü için ${num(cards - service.fleet.cards)} kart boşta kalıyor.`);
   if (card.soldIn > 1 && s.mode !== 'own') notes.push(`${card.name} tek tek satılmaz: ${num(card.soldIn)} kartlık sunucu olarak alınır (yaklaşık ${usd(costOf(card, card.soldIn, 'buy') as number)}). Kiralarsanız istediğiniz kadar kart alabilirsiniz.`);
-  if (service && card.partial) notes.push(`vLLM bu modeli bu kartta çalıştırıyor, ama daha az denenmiş bir yoldan. ${s.mode === 'own' ? 'Güvenmeden önce bir deneme yapın.' : 'Satın almadan önce kiralık bir kartta deneyin.'}`);
+  const tryFirst = s.mode === 'own' ? 'Güvenmeden önce bir deneme yapın.' : 'Satın almadan önce kiralık bir kartta deneyin.';
+  if (service && card.partial) notes.push(`vLLM bu modeli bu kartta çalıştırıyor, ama daha az denenmiş bir yoldan. ${tryFirst}`);
   if (service && card.measured && !card.measured.own) notes.push(`${card.name} için yayımlanmış ölçüm yok; süreler aynı kuşaktan ölçülmüş bir karttan, bellek hızı ve işlem gücü oranıyla hesaplandı.`);
   const stored = service && STORED[service.fleet.way.cache];
   if (stored) notes.push(`${stored} Başlatma komutuna bunun ayarı eklendi.`);
   if (a.model.hostGB > 1) notes.push(`Modelin kelime tabloları kartta değil sunucunun kendi belleğinde durur: her kopya için yaklaşık ${num(a.model.hostGB)} GB boş RAM gerekir.`);
   const { listed, compatChecked, recipe } = a.model;
-  if (listed && recipe?.from && newer(recipe.from, listed.version)) notes.unshift(`Bu model en az vLLM ${recipe.from} istiyor, yayımlanan son sürüm ise ${listed.version}: şimdilik vLLM’in geliştirme sürümü (nightly) gerekir.`);
+  if (listed && recipe?.from && newer(recipe.from, listed.version)) notes.unshift(`Bu model en az vLLM ${recipe.from} istiyor, yayımlanan son sürüm ise ${listed.version}: şimdilik vLLM’in geliştirme sürümü (nightly) gerekir. Böyle erken sürümlerde yayımlanan ölçümlerin üçte biri, bıraktığımız paydan da yavaş çıktı. ${tryFirst}`);
   else if (listed?.known === false && !recipe?.tried.length) notes.unshift(`vLLM’in son sürümü (${listed.version}) bu model türünü listelemiyor: hiç çalışmayabilir ya da çok daha yavaş çalışır. Almadan önce mutlaka deneyin.`);
   else if (!listed && !compatChecked && !recipe) notes.push('vLLM’in bu model türünü çalıştırıp çalıştırmadığına şu an bakamadık: önce küçük bir denemeyle doğrulayın.');
   if (service && option.sure === undefined && service.verdict !== 'sure') notes.push('Bu kartla, sayısı ne olursa olsun, kötü ihtimalde istenen hız tutmuyor.');

@@ -19,7 +19,7 @@
     "cards": 9,
     "typical": 0.093,
     "wide": 0.209,
-    "ratio": 1.031
+    "ratio": 1.032
   },
   {
     "site": "FastGPU",
@@ -28,7 +28,7 @@
     "runs": 88,
     "models": 6,
     "cards": 5,
-    "typical": 0.141,
+    "typical": 0.142,
     "wide": 0.283,
     "ratio": 0.944
   }

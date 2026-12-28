@@ -16,8 +16,9 @@ It is a VRAM and throughput calculator, not a benchmark. No GPU, no engine, noth
 > browser page, keeps its data current on its own, and deploys to OpenShift. Details in [FORK.md](FORK.md).
 >
 > - **Web service** (`npm run serve`, page in Turkish): say what it is for, how many people use it and which model; get
->   which card to buy, how many, what they cost and why. Models, cards, prices and speed measurements are read from
->   public sources while it runs; it holds no built-in list of them.
+>   which card to buy or rent, how many, what they cost and why, with a moving picture of the servers at their busiest
+>   moment. Or say which cards or how much money there is. Models, cards, prices and measurements are read from public
+>   sources while it runs; it holds no built-in list of them. [How it calculates and how far off it is](docs/web.md).
 > - **Compatibility matrix on the latest engines**: a weekly job moves it to each new vLLM / SGLang release when every
 >   cited line of engine code is still there, and otherwise opens a draft pull request listing what to verify.
 > - **GPU catalog checked against [Epoch AI](https://epoch.ai/data/machine-learning-hardware)**: a daily job reports new
@@ -56,14 +57,14 @@ Technical detail
   …
 Per card: the layout with the fewest GPUs in total that serves 200 users (10% active ≈ 20 concurrent
 requests), and the servers it takes; users are per server.
-  Card                 Verdict       GPUs     Servers  Memory per GPU                 Users     Users
-                                               needed  (GiB)                   (guaranteed)  (likely)
+  Card                 Verdict       GPUs               Servers  Memory per GPU                 Users     Users
+                                                         needed  (GiB)                   (guaranteed)  (likely)
   …
-  GH200 144GB          does not fit  -                 with 2: 368.6 of 142.5
-  H200 SXM 141GB       fits          8 (1×8)        5  104.1 of 139.7                    40        50
-  H200 NVL 141GB       fits (1)      8 (1×8)       20  104.1 of 139.4                    10        20
-  B200 SXM             fits          8 (1×8)        3  109.4 of 178.3                    70       130
-  B300 SXM             fits          8 (2×4)        2  197.6 of 267.7                   100       180
+  GH200 144GB          does not fit  -                           with 2: 368.9 of 142.5
+  H200 SXM 141GB       fits          8 (1×8)                  5  104.4 of 139.7                    40        50
+  H200 NVL 141GB       fits (1,2)    8 (2 stages of 4)        7  103.6 of 139.4                    30        70
+  B200 SXM             fits          8 (1×8)                  3  109.7 of 178.3                    70       120
+  B300 SXM             fits          8 (2×4)                  2  197.8 of 267.7                   100       180
 ```
 
 </details>
@@ -141,7 +142,7 @@ Calibrated on public benchmarks and on measured runs on a reference GPU, where t
 
 How each number is derived, and the measured error of every point: [docs/METHODOLOGY.md](docs/METHODOLOGY.md) and [its validation appendix](docs/appendix-c-validation.md).
 
-**Tested:** 1,346 tests — unit, end-to-end on the real command, pairwise option combinations, invariants, golden outputs, accuracy regression, README images — with 100 % line and branch coverage (`npm run validate`), on Windows and on Linux (Node 22).
+**Tested:** 1,768 tests — unit, end-to-end on the real command and on the web page in a browser, pairwise option combinations, invariants, golden outputs, accuracy regression, README images — with 100 % line and branch coverage (`npm run validate`), on Windows and on Linux (Node 22).
 
 ## Examples
 
@@ -156,7 +157,7 @@ Each example gives the command and its workload, the first line of the answer an
 | --- | --- | --- | --- | --- | --- |
 | 128k | 8× B300 SXM (2 copies × 4) | 100 / 180 | 2 | 3.0 s (1.1–4.9) | estimated, ±48 % |
 | 268k | 8× B300 SXM (2 copies × 4) | 40 / 80 | 5 | 9.4 s (3.4–15.4) | estimated, ±49 % |
-| 1M | 8× B300 SXM (1 model on 8): fits, nobody guaranteed 20 tok/s of writing | 0 / 10 | — | 47.9 s (18.3–77.5) | not precise enough to decide, ±57 % |
+| 1M | 8× B200 SXM (split in 2 stages of 4): fits, nobody guaranteed 20 tok/s of writing | 0 / 10 | — | 97.7 s (36.6–158.9) | not precise enough to decide, ±62 % |
 
 ### Coding with agents, 300 users at 30% active
 
@@ -239,6 +240,7 @@ none reliable — the user count is not precise enough to decide. The estimate, 
 Documentation:
 
 - [Methodology](docs/METHODOLOGY.md) — how every number is computed, validation and comparison with published methods
+- [The web page](docs/web.md) — what its answers rest on, how far off they were, and what was tried and left out
 - [Data](data/README.md) — GPU catalog, model catalog, built-in models, public benchmarks and how to refresh them
 - [Third-party data](NOTICE.md) — the sources and licences of the model metadata, benchmarks and GPU specifications
 - [Changelog](CHANGELOG.md)

@@ -41,7 +41,7 @@ async function main(): Promise<number> {
   // Behind a proxy, Node's fetch honours HTTPS_PROXY / HTTP_PROXY / NO_PROXY only with NODE_USE_ENV_PROXY=1,
   // which must be set before Node starts: run again with it.
   if ((env.HTTPS_PROXY || env.https_proxy || env.HTTP_PROXY || env.http_proxy) && env.NODE_USE_ENV_PROXY !== '1') {
-    const self = process.argv.slice(1, 2).filter((a) => a !== process.execPath);
+    const self = sea.isSea() ? [] : process.argv.slice(1, 2);
     const r = spawnSync(process.execPath, [...self, ...args], { stdio: 'inherit', env: { ...env, NODE_USE_ENV_PROXY: '1' } });
     return r.status ?? 1;
   }

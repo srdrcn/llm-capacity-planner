@@ -246,7 +246,7 @@ describe('notesOf', () => {
     const first = (over: Partial<ModelInfo>) => notes({}, 'gpt-oss-120b', model({ listed, recipe, ...over }))[0];
     expect(first({})).not.toContain('listelemiyor');
     expect(first({ recipe: { ...recipe, tried: [] } })).toContain('listelemiyor');
-    const wait = 'Bu model en az vLLM 0.37.0 istiyor, yayımlanan son sürüm ise 0.36.0: şimdilik vLLM’in geliştirme sürümü (nightly) gerekir.';
+    const wait = 'Bu model en az vLLM 0.37.0 istiyor, yayımlanan son sürüm ise 0.36.0: şimdilik vLLM’in geliştirme sürümü (nightly) gerekir. Böyle erken sürümlerde yayımlanan ölçümlerin üçte biri, bıraktığımız paydan da yavaş çıktı. Satın almadan önce kiralık bir kartta deneyin.';
     expect(first({ recipe: { ...recipe, from: '0.37.0' } })).toBe(wait);
     for (const from of ['0.36.0', '0.9.2', '0.36']) expect(first({ recipe: { ...recipe, from } }), from).not.toContain('nightly');
     expect(first({ listed: { version: '1.0', known: true }, recipe: { ...recipe, from: '1.0.1' } })).toContain('en az vLLM 1.0.1');

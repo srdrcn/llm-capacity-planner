@@ -11,6 +11,7 @@ NVIDIA GPU with Docker and the pinned engine image.
 | `npm run dev:speed` | measures TTFT and generation speed with dummy weights and cut-down models; checks the CPU is otherwise idle | NVIDIA GPU, Docker |
 | `npm run dev:calibrate` | refits the efficiencies on the measured runs and `data/references.json`, rewrites `test/fixtures/calibration-points.json` | — |
 | `npm run dev:report` | regenerates `data/report.json` (precomputed plans for the catalog models) | — |
+| `npm run dev:kernels` | fits `data/kernels.json` to NVIDIA's newest measurements of single operations and compares the web page's calculation with published servers (`data/accuracy.json`); about two minutes | network |
 
 Measurement rules (see [docs/METHODOLOGY.md §10](../../docs/METHODOLOGY.md#10-calibration)):
 
@@ -32,6 +33,7 @@ Measurement rules (see [docs/METHODOLOGY.md §10](../../docs/METHODOLOGY.md#10-c
 | `cpu-guard.ts` | CPU load of other programs before and during a run; on Windows it also reads WSL distributions and Docker containers, elsewhere it only checks the containers |
 | `calibrate.mjs` → `calibrate-entry.ts` | recomputes every point of data/references.json and of the RTX 5090 runs, writes test/fixtures/calibration-points.json |
 | `report.mjs` → `report-entry.ts` | ready-made plans for the catalog models: data/report.json |
+| `kernels.mjs` → `kernels-entry.ts` | the web page's step times and how far off they are: data/kernels.json, data/accuracy.json ([docs/web.md](../../docs/web.md)) |
 | `docs.mjs` → `docs-entry.ts` | the appendices of docs/METHODOLOGY.md, from the data |
 | `screenshots.mjs` → `screenshots-entry.ts` | the README images (docs/images/*.svg): the real command on built-in models, offline, in colour (`screenshots-lib.ts`), drawn as a terminal by `ansi-svg.ts`; `test/docs/screenshots.test.ts` fails when they are out of date |
 

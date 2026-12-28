@@ -358,6 +358,31 @@ field by field in the file):
 - [GeForce RTX 5090 product page (specs)](https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5090/)
 - [NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition](https://www.nvidia.com/en-us/products/workstations/professional-desktop-gpus/rtx-pro-6000-max-q/)
 
+## Times of single operations
+
+`data/kernels.json` holds coefficients fitted to the measurements NVIDIA publishes with AIConfigurator (Apache-2.0,
+<https://github.com/ai-dynamo/aiconfigurator>, package `aiconfigurator-core`; [licenses/apache-2.0.txt](licenses/apache-2.0.txt)).
+None of its tables and none of its code is kept here.
+
+## Servers measured by others
+
+`data/accuracy.json` says how far the calculation was from vLLM runs published by
+[FastGPU](https://fastgpu.co/llm-tokens-per-second) (CC BY 4.0), [Spheron](https://www.spheron.network/tools/llm-benchmarks/) and
+[SemiAnalysis InferenceX](https://inferencex.semianalysis.com/): four figures for each site. Their results are not kept.
+
+## What the web service reads while it runs
+
+Not part of the repository; the page names each source where it shows what came from it:
+
+- card data: [`@huggingface/tasks`](https://www.npmjs.com/package/@huggingface/tasks) (MIT), [Epoch AI](https://epoch.ai/data/machine-learning-hardware)
+  (CC BY 4.0), [Wikipedia's list of NVIDIA's cards](https://en.wikipedia.org/wiki/List_of_Nvidia_graphics_processing_units) (CC BY-SA 4.0);
+- rents: [GetDeploying](https://getdeploying.com/dataset/gpu-prices) (CC BY 4.0);
+- vLLM: its list of models and [its recipes](https://recipes.vllm.ai) (Apache-2.0);
+- models: ModelScope and Hugging Face, each under its publisher's licence.
+
+Its server file contains [hyparquet](https://github.com/hyparam/hyparquet) and [zod](https://github.com/colinhacks/zod), both under
+the MIT licence ([licenses/mit.txt](licenses/mit.txt)).
+
 ## Engine source code
 
 `data/compat.json` cites lines of vLLM (Apache-2.0, <https://github.com/vllm-project/vllm>) and SGLang (Apache-2.0,

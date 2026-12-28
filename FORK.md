@@ -1,68 +1,71 @@
 # Fork: GPU sizing web service and automatic data updates
 
-This fork of [nemmusu/llm-capacity-planner](https://github.com/nemmusu/llm-capacity-planner) adds three things.
-The planning engine is the same, with three fixes to how mixture-of-experts models are read (Gemma 4's experts per token,
-fused experts without `.weight` in their name, n-gram tables counted as read whole for every token).
+This fork of [nemmusu/llm-capacity-planner](https://github.com/nemmusu/llm-capacity-planner) adds a web service with a page
+in Turkish, automatic data updates and ways to run it. The command keeps its own speed model and calibration; the reading
+of models, the conversation memory and the compatibility matrix are shared and were extended (mixture-of-experts names,
+n-gram tables, hybrid and looped layers, sparse attention, vLLM 0.36.0).
 
-## 1. Web service (`src/server.ts`, `src/web/`)
+## 1. Web service (`src/server.ts`, `src/web/`, `src/page/`, `src/sizing/`, `src/kernels/`)
 
-A page in Turkish that asks three things (what for, how many people, which model) and answers with the card to buy, how
-many, the price and the reasons, the worst case and the assumptions to change.
+The page asks what a model is for, how many people use it and which model, and answers with cards, their number, their
+price and the reasons, in plain words and with a moving picture of the servers at their busiest moment. Everything can be
+changed and answers at once: the number of cards, the card, the budget, buying or renting, prices, how people use it.
 
 ```bash
 npm ci
 npm run serve                  # http://localhost:8080
 ```
 
+**[docs/web.md](docs/web.md) says how it calculates, what each number rests on, how far it was off on servers other people
+measured, and what was tried and left out.**
+
+| Part of the page | What it does |
+| --- | --- |
+| *Siz önerin · Kartım var · Bütçem var* | proposes cards; says what a given number of cards does; or what a sum of money buys, or rents for a month |
+| *Neden?* | the reasons with this answer's own numbers, and what fills a card's memory |
+| *Büyürse* | speed as more people come, and the cards they will need |
+| *Kartlar*, *Modeller* | every card, and other models or smaller versions of the same one, side by side |
+| *Kendi verim* | a usage record of one's own and a test on a real server, read in the browser only |
+| *Teknik* | the start command for vLLM, the sources, and how the calculation does on servers other people measured |
+
 ### Where its data comes from
 
-Nothing below is stored in the program. A source that does not answer is said as such on the page (HTTP 503), never
-replaced by old built-in values.
+Read while it runs; the page has no built-in list of cards, models, prices or speeds. A source that does not answer is
+said as such. [docs/web.md](docs/web.md#2-sources-read-while-it-runs) has the list with the
+terms of each.
 
-| What | Read from | Kept in memory |
-| --- | --- | --- |
-| Models: configuration, tensor sizes, search, proposals | ModelScope, then Hugging Face (`MODEL_SOURCES`) | proposals 6 h |
-| Cards and list prices | the `@huggingface/tasks` package on public npm mirrors (jsDelivr, unpkg), Epoch AI | 24 h |
-| Speed measurements | [Spheron](https://www.spheron.network/tools/llm-benchmarks/); checked on [InferenceX](https://inferencex.semianalysis.com/) | 24 h |
-| Latest vLLM release | PyPI | 24 h |
+**Still written by hand**, and to be reviewed from time to time: `data/compat.json` (which model starts on which card with
+vLLM, at one release; section 2), the three InferenceX models used for comparison (`src/web/check.ts`), the usage defaults
+(`src/sizing/load.ts`) and what a server costs without its cards (`src/sizing/advice.ts`). The last two can be changed on
+the page.
 
-**Speed.** The speed model's efficiencies are fitted again on Spheron's runs at the start and once a day. They are used
-only when they predict models left out of the fit better than the shipped values and, when InferenceX can be read, its
-runs too (never learned from). Otherwise the shipped values stay. The error found this way is the range of the worst case.
-
-**Still written by hand**, and to be reviewed from time to time:
-
-- `data/compat.json`, which model runs on which card with vLLM: rules read from the engine's code at one release. The page
-  warns when a model has no rule.
-- `CROSS_CHECK` in `src/web/speed.ts`: the three InferenceX benchmarks whose exact checkpoint is known. Without them only
-  the cross-check is lost.
-- What people do (`src/web/advice.ts`): requests an hour, prompt and answer lengths for each purpose. All can be changed
-  on the page.
-
-n-gram tables (Qwen4, DeepSeek V4.1) are counted in GPU memory; vLLM can keep them in the server's RAM, so memory is on
-the safe side for these models.
+`data/kernels.json` and `data/accuracy.json` are the calculation and its record, with their dates; the service renews both
+by itself while it runs. To renew the ones it starts with: `npm run dev:kernels`.
 
 ### API
 
 | Endpoint | |
 | --- | --- |
 | `GET /` | the page |
-| `POST /api/advise` | `{"model":"Qwen/Qwen3-32B","people":200,"purpose":"chat"}`: what to buy and why |
-| `POST /api/plan` | `{"model":"Qwen/Qwen3-32B","tokens":"128k","typicalTokens":"32k","concurrent":64,"engine":"vllm","cache":"fp8"}`: memory only, every card |
+| `GET /api/model?id=Qwen/Qwen3-32B` | the model on every card: the ways to run it, the time of a step, the room for conversations. The page works out the rest. |
 | `GET /api/models`, `GET /api/models?q=` | the models proposed now; search |
-| `GET /api/gpus` | the cards read, with prices |
-| `GET /api/status` | the sources, when they were read, how the speed values did on the checks |
+| `GET /api/gpus` | the cards read, with list prices and rents |
+| `GET /api/status` | the sources, when they were read, and how the calculation does on measured servers |
+| `POST /api/plan` | `{"model":"Qwen/Qwen3-32B","tokens":"128k","typicalTokens":"32k","concurrent":64,"engine":"vllm","cache":"fp8"}`: memory only, every card, as the command computes it |
 | `GET /healthz` | probe |
 
-Errors come back as `{"error": "..."}`: 400 for a bad request, 404 for an unknown model, 422 for a gated model or one the
-planner cannot read, 503 when a source does not answer.
+Errors come back as `{"error": "..."}`: 400 for a bad request, 404 for an unknown model, 422 for a gated model or one that
+cannot be read, 503 when a source does not answer.
 
 Environment: `PORT`, `MODEL_SOURCES` (`modelscope,huggingface` by default; `huggingface` alone never asks ModelScope),
 `HF_TOKEN` (gated models; sent to Hugging Face only), `HTTPS_PROXY` / `NO_PROXY`, `HF_ENDPOINT` (an internal mirror such as
-Artifactory or Nexus), `XDG_CACHE_HOME` (disk cache of the model files read), `PLAN_CONCURRENCY` (plans at once, default 4).
+Artifactory or Nexus), `XDG_CACHE_HOME` (disk cache of the model files read), `PLAN_CONCURRENCY` (models read at once,
+default 4).
 
 Hosts to open in a firewall: `www.modelscope.cn`, `huggingface.co`, `cdn.jsdelivr.net`, `unpkg.com`, `epoch.ai`,
-`www.spheron.network`, `inferencex.semianalysis.com`, `pypi.org`.
+`en.wikipedia.org`, `getdeploying.com`, `pypi.org`, `files.pythonhosted.org`, `raw.githubusercontent.com`,
+`recipes.vllm.ai`, `www.spheron.network`, `inferencex.semianalysis.com`. Without the last three the page works, with less
+to say.
 
 ## 2. Automatic data updates (`scripts/sync/`, `.github/workflows/sync-*.yml`)
 

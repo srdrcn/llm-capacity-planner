@@ -23,7 +23,7 @@
 <text y="311"><tspan x="16.0" textLength="124.8" lengthAdjust="spacingAndGlyphs" font-weight="bold">Technical detail</tspan></text>
 <text y="329"><tspan x="31.6" textLength="7.8" lengthAdjust="spacingAndGlyphs" fill="#8b949e">…</tspan></text>
 <text y="347"><tspan x="16.0" textLength="624.0" lengthAdjust="spacingAndGlyphs">Details — 8× H200 SXM 141GB (split in 2 stages of 4), one request of 64k tokens:</tspan></text>
-<text y="365"><tspan x="31.6" textLength="109.2" lengthAdjust="spacingAndGlyphs">memory per GPU</tspan><tspan x="234.4" textLength="390.0" lengthAdjust="spacingAndGlyphs">116.3 GiB (107.9 to 124.7 GiB, ±7.3%) of 139.7 GiB</tspan></text>
+<text y="365"><tspan x="31.6" textLength="109.2" lengthAdjust="spacingAndGlyphs">memory per GPU</tspan><tspan x="234.4" textLength="390.0" lengthAdjust="spacingAndGlyphs">116.3 GiB (107.8 to 124.7 GiB, ±7.3%) of 139.7 GiB</tspan></text>
 <text y="383"><tspan x="234.4" textLength="358.8" lengthAdjust="spacingAndGlyphs">estimated (±7.3%, the fixed costs are a range)</tspan></text>
 <text y="401"><tspan x="47.2" textLength="54.6" lengthAdjust="spacingAndGlyphs">weights</tspan><tspan x="234.4" textLength="70.2" lengthAdjust="spacingAndGlyphs">101.2 GiB</tspan></text>
 <text y="419"><tspan x="234.4" textLength="530.4" lengthAdjust="spacingAndGlyphs">exact (sum of the loaded tensors; the engine measured up to +13% for</tspan></text>
@@ -37,7 +37,7 @@
 <text y="563"><tspan x="234.4" textLength="514.8" lengthAdjust="spacingAndGlyphs">it reserved, plus what the process keeps outside it (CUDA context,</tspan></text>
 <text y="581"><tspan x="234.4" textLength="522.6" lengthAdjust="spacingAndGlyphs">communication buffers); what the share leaves after the weights and</tspan></text>
 <text y="599"><tspan x="234.4" textLength="179.4" lengthAdjust="spacingAndGlyphs">fixed costs is KV cache</tspan></text>
-<text y="617"><tspan x="31.6" textLength="46.8" lengthAdjust="spacingAndGlyphs">margin</tspan><tspan x="234.4" textLength="249.6" lengthAdjust="spacingAndGlyphs">10.5 GiB (2.7 to 18.4 GiB, ±75%)</tspan></text>
+<text y="617"><tspan x="31.6" textLength="46.8" lengthAdjust="spacingAndGlyphs">margin</tspan><tspan x="234.4" textLength="249.6" lengthAdjust="spacingAndGlyphs">10.5 GiB (2.7 to 18.4 GiB, ±74%)</tspan></text>
 <text x="16.0" y="635" fill="#8b949e">…</text>
 </g>
 </svg>

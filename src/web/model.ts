@@ -226,9 +226,8 @@ async function smaller(source: ModelSource, hub: HubClient, asked: string): Prom
   const [real, guess] = await Promise.all([source.locate(asked), fp8Of(asked)]);
   if (real === undefined || STORED.test(real)) return real;
   const fp8 = real === asked ? guess : await fp8Of(real);
-  if (fp8 !== `${real}-FP8`) return real;
-  const settings = (await hub.json(real, 'config.json').catch(() => undefined)) as { quantization_config?: unknown } | undefined;
-  return settings?.quantization_config ? real : fp8;
+  const storedSmall = async () => Boolean(((await hub.json(real, 'config.json').catch(() => undefined)) as { quantization_config?: unknown } | undefined)?.quantization_config);
+  return fp8 === `${real}-FP8` && !(await storedSmall()) ? fp8 : real;
 }
 
 /** Bits a value takes in the formats that store it in fewer than usual. */
