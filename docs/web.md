@@ -43,7 +43,7 @@ command line). When a source does not answer, the page says what is missing.
 
 | What | Source | Terms | Read again | Without it |
 | --- | --- | --- | --- | --- |
-| Models | [ModelScope](https://www.modelscope.cn), then [Hugging Face](https://huggingface.co) | each model's licence | proposals 6 h, a model's files 6 h | the other site |
+| Models | [ModelScope](https://www.modelscope.cn) and [Hugging Face](https://huggingface.co): the proposals from both, a model's files from the first that has them | each model's licence | proposals 6 h, a model's files 6 h | the other site |
 | Cards, list prices | [`@huggingface/tasks`](https://www.npmjs.com/package/@huggingface/tasks) on jsDelivr or unpkg | MIT | daily | no answer (503) |
 | Bandwidth, TFLOPS, NVLink | [Epoch AI](https://epoch.ai/data/machine-learning-hardware) | CC BY 4.0 | daily | cards Wikipedia lacks are not offered |
 | Bandwidth of workstation and consumer cards | [Wikipedia](https://en.wikipedia.org/wiki/List_of_Nvidia_graphics_processing_units) | CC BY-SA 4.0 | daily | those cards are not offered |
@@ -52,6 +52,22 @@ command line). When a source does not answer, the page says what is missing.
 | Latest vLLM and the models it lists | [PyPI](https://pypi.org/project/vllm/), vLLM's `registry.py` at that release | Apache-2.0 | daily | the page says it could not look |
 | What vLLM's team ran and how | [vLLM recipes](https://recipes.vllm.ai) | Apache-2.0 | list daily, a recipe with each model | the compatibility matrix alone |
 | Servers other people measured | [InferenceX](https://inferencex.semianalysis.com/), [Spheron](https://www.spheron.network/tools/llm-benchmarks/), [FastGPU](https://fastgpu.co/llm-tokens-per-second) (CC BY 4.0) | compared with, never learned from | daily | the last comparison, with its date |
+
+**Which models are proposed** (`src/web/discover.ts`). The listings of both sites are put together, about 1,000 models:
+neither has all of them (Tencent's and some of NVIDIA's are listed only on Hugging Face, Mistral's newest only on
+ModelScope). Downloads are those of a month on both sites; the day is the one the model's page was opened. The page shows
+them twice, the most downloaded first and the newest first. Proposed is what vLLM's team has tried by its list of
+recipes, and what more than 100,000 a month download of the makers on that list. Left out are models older than a year, copies
+and versions other people made, models under 6 billion parameters, those that are not for talking or had their safety
+training removed, and versions their maker has replaced. **Nothing is left out without a word:** the page names the rules
+and, for each, how many models it leaves out and the most downloaded of them; all can be found by the search. A licence
+other than Apache-2.0 or MIT is no reason to leave a model out, it is marked. So is a model whose files are only in its
+maker's own layout (`params.json` instead of `config.json`), which the page cannot compute yet. When the sites do not agree on a
+model's size the list shows none, and the computed one once the model is chosen.
+
+**Which cards are proposed** (`src/web/cards.ts`): data centre and workstation cards of NVIDIA from the Ada generation
+(2022) on, with 40 GB or more. Consumer cards, older generations, boards made for China and the slower Max-Q versions are
+not proposed; the page says so under the table of cards, where all can be shown and chosen.
 
 Two files are the calculation itself and its record, not facts about a card or a model: `data/kernels.json` (the
 coefficients of section 4, dated) and `data/accuracy.json` (section 7). The service starts with them because reading and

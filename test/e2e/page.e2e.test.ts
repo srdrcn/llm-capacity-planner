@@ -17,7 +17,9 @@ import { tempFolder } from '../helpers/catalog';
 
 const SAMPLES: Record<string, Sample> = { 'Qwen/Qwen3.5-9B': 'qwen3.5-9b', 'openai/gpt-oss-120b': 'gpt-oss-120b', 'zai-org/GLM-5': 'glm-5' };
 const listed = (id: string, paramsB: number) => ({ id, license: 'apache-2.0', paramsB, createdAt: '2026-02-27T00:00:00Z', popularity: 1000 });
-const SUGGESTED: Suggestions = { source: 'ModelScope', readAt: '2026-12-28T06:00:00Z', sizes: { small: [listed('Qwen/Qwen3.5-9B', 9)], medium: [listed('openai/gpt-oss-120b', 117)], large: [listed('zai-org/GLM-5', 744)] } };
+const [NINE, OSS_MODEL, GLM] = [listed('Qwen/Qwen3.5-9B', 9), listed('openai/gpt-oss-120b', 117), listed('zai-org/GLM-5', 744)];
+const NOTHING = { count: 0, most: [] };
+const SUGGESTED: Suggestions = { sources: ['ModelScope', 'Hugging Face'], tried: true, leftOut: { old: { count: 268, most: ['openai/gpt-oss-20b'] }, untried: { count: 1, most: ['lab/New-9B'] }, other: NOTHING, copy: NOTHING, small: NOTHING, replaced: NOTHING }, readAt: '2026-12-28T06:00:00Z', downloaded: [OSS_MODEL, NINE, GLM], newest: [GLM, ...['a', 'b', 'c', 'd'].map((x) => listed(`lab/${x}-30B`, 30)), NINE] };
 const STATUS: Status = {
   models: ['ModelScope', 'Hugging Face'],
   cards: { count: 32, readAt: '2026-12-28T06:00:00Z' },
@@ -57,8 +59,9 @@ describe.skipIf(!chromePath)('the page in a browser', () => {
       if (url.pathname === '/') return void res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(html);
       if (down) return void json({ problem: 'unreachable' }, 503);
       if (url.pathname === '/api/status') return void json(STATUS);
-      if (url.pathname === '/api/models') return void json(url.searchParams.has('q') ? { source: 'ModelScope', models: SUGGESTED.sizes.large } : SUGGESTED);
-      const sample = SAMPLES[url.searchParams.get('id') ?? ''];
+      if (url.pathname === '/api/models') return void json(url.searchParams.has('q') ? { source: 'ModelScope', models: [GLM] } : SUGGESTED);
+      const id = url.searchParams.get('id') ?? '';
+      const sample = id.startsWith('lab/') ? 'qwen3.5-9b' : SAMPLES[id];
       return void (sample ? json(answerOf(sample)) : json({ problem: 'not-found' }, 404));
     });
     await new Promise<void>((done) => site.listen(0, '127.0.0.1', done));
@@ -84,7 +87,7 @@ describe.skipIf(!chromePath)('the page in a browser', () => {
     expect(await tab.run<number>("document.querySelectorAll('.tile').length")).toBe(4);
     expect(await tab.run<number>("document.querySelectorAll('ol.why > li').length")).toBe(5);
     // The three proposed models, one of them chosen; people and purpose as the calculation begins with them.
-    expect(await tab.run("[...document.querySelectorAll('#models .name')].map((e) => e.innerText)")).toEqual(['Qwen3.5-9B', 'gpt-oss-120b', 'GLM-5']);
+    expect(await tab.run("[...document.querySelectorAll('#models .name')].map((e) => e.innerText)")).toEqual(['gpt-oss-120b', 'Qwen3.5-9B', 'GLM-5']);
     expect(await tab.run("[document.querySelectorAll('#models input:checked').length, document.querySelector('#people').value]")).toEqual([1, '200']);
     // Two pictures a little apart are not the same.
     const picture = "(() => { const c = document.querySelector('#stage'); return c.toDataURL(); })()";
@@ -95,6 +98,30 @@ describe.skipIf(!chromePath)('the page in a browser', () => {
     const still = await tab.run<string>(picture);
     await tab.run('new Promise((done) => setTimeout(done, 300))');
     expect((await tab.run<string>(picture)) === still).toBe(true);
+  });
+
+  it('the models by downloads or by age, a few at first', async () => {
+    await opened();
+    const names = () => tab.run<string[]>("[...document.querySelectorAll('#models .name')].map((e) => e.innerText)");
+    expect(await tab.run("document.querySelector('#modelMore').hidden")).toBe(true);
+    await tab.click('input[name=order][value=newest]');
+    // The chosen model stays in sight when the other list does not have it.
+    expect(await names()).toEqual(['gpt-oss-120b', 'GLM-5', 'a-30B', 'b-30B', 'c-30B', 'd-30B']);
+    await tab.click('#modelMore');
+    expect(await names()).toEqual(['gpt-oss-120b', 'GLM-5', 'a-30B', 'b-30B', 'c-30B', 'd-30B', 'Qwen3.5-9B']);
+    await tab.click('#models input[value="zai-org/GLM-5"]');
+    await addressHas('model=zai-org/GLM-5');
+    await tab.until("document.querySelectorAll('#models .name').length === 6");
+  });
+
+  it('says how the models are chosen and names those left out', async () => {
+    await opened();
+    await tab.click('#modelRules summary');
+    const said = await tab.run<string>("document.querySelector('#modelRules').innerText");
+    expect(said).toContain('ModelScope ve Hugging Face');
+    expect(said).toContain('Bir yıldan eski (268): gpt-oss-20b…');
+    expect(said).toContain('vLLM ekibi denememiş (1): New-9B.');
+    expect(said).not.toContain('Başkasının');
   });
 
   it('more or fewer cards, other people, another purpose: each changes the answer and the address', async () => {

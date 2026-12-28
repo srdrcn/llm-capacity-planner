@@ -10,6 +10,7 @@ import {
   kilowatts,
   limitText,
   memoryOf,
+  listedLine,
   modelLine,
   moment,
   nameOf,
@@ -396,6 +397,17 @@ describe('sceneOf', () => {
     expect(sceneOf({ ...t, each: 38, speed: 5, copies: 9 }, shown).text).toMatch(/5 kat hızlandırılmış\. Soldaki her nokta yaklaşık 38 kişi; .* 9 karttan 1 tanesi gösteriliyor\.$/);
     expect(sceneOf({ ...t, copies: 9 }, both).text).toMatch(/Bir kopya için 8 kart birlikte çalışıyor\. 9 kopyadan 1 tanesi gösteriliyor\.$/);
     expect(sceneOf({ ...t, drowning: true }, shown)).toMatchObject({ title: 'En yoğun dakikalarda sıra böyle büyür', text: expect.stringMatching(/sıra hiç erimiyor\.$/) });
+  });
+});
+
+describe('listedLine', () => {
+  it('says how large a proposed model is, why it is listed, and when to look at its licence', () => {
+    const m = { paramsB: 35, popularity: 1_266_051, createdAt: '2026-12-03T02:27:32Z', license: 'apache-2.0' };
+    expect(listedLine(m, 'downloaded')).toBe('Dengeli, çoğu işe yeter · ayda 1,3 milyon indirme');
+    expect(listedLine(m, 'newest')).toBe('Dengeli, çoğu işe yeter · 3 Aralık 2026');
+    expect(listedLine({ ...m, paramsB: 9, popularity: 363_131, license: 'mit' }, 'downloaded')).toBe('Küçük ve hızlı · ayda 360 bin indirme');
+    expect(listedLine({ ...m, paramsB: 754, license: 'other' }, 'newest')).toBe('Büyük, zor işler için · 3 Aralık 2026 · lisansına bakın');
+    expect(listedLine({ ...m, unreadable: true }, 'newest')).toBe('Dengeli, çoğu işe yeter · 3 Aralık 2026 · bu sayfa henüz hesaplayamıyor');
   });
 });
 

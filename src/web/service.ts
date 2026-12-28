@@ -12,7 +12,7 @@ import compatJson from '../../data/compat.json';
 import { findHfToken } from '../cli/hf-token';
 import { cachedFetch, defaultCacheDir } from '../cli/http-cache';
 import { plan, type PlanResult } from './api';
-import { search, SIZES } from './discover';
+import { search } from './discover';
 import { liveData } from './live';
 import { modelAnswer, type ModelResult, type Problem } from './model';
 import { modelSources, type ModelSource } from './sources';
@@ -45,6 +45,8 @@ const CACHE = { maxAgeMs: 6 * HOUR, stale: false };
 /** The same question is computed once an hour. */
 const ANSWER_MS = HOUR;
 const ANSWERS = 50;
+/** Models of each list worked out before anybody asks. */
+const READ_AHEAD = 3;
 /** Nobody asking for this long: time for the upkeep. */
 const QUIET_MS = 60 * 1000;
 
@@ -164,10 +166,8 @@ export function service({ env, fetch: get, platform, now = Date.now }: ServiceDe
       say(`suggestions: ${models.status === 'fulfilled' ? 'read' : String(models.reason)}`);
       if (models.status === 'rejected') return;
       // The models the page proposes, one at a time.
-      for (const size of SIZES) {
-        const first = models.value.sizes[size][0];
-        if (first) await this.answer('GET', `/api/model?id=${encodeURIComponent(first.id)}`);
-      }
+      const { downloaded, newest } = models.value;
+      for (const id of new Set([...downloaded.slice(0, READ_AHEAD), ...newest.slice(0, READ_AHEAD)].flatMap((m) => (m.unreadable ? [] : [m.id])))) await this.answer('GET', `/api/model?id=${encodeURIComponent(id)}`);
       say('proposed models read');
     },
     async upkeep() {

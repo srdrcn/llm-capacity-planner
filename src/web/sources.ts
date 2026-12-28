@@ -10,10 +10,8 @@ export interface ModelQuery {
   search?: string;
   task?: string;
   sort?: 'downloads' | 'default';
-  /** Results of a page, at most 50. */
+  /** Models wanted, at most 200. */
   limit?: number;
-  /** 1 for the first. */
-  page?: number;
 }
 
 /** A model of a listing, the same from every site. */
@@ -22,6 +20,8 @@ export interface FoundModel {
   license: string;
   /** Billions of parameters; undefined when the site does not say. */
   paramsB?: number;
+  /** The sites that list it give sizes far apart: neither is to be shown. */
+  unsure?: true;
   createdAt: string;
   /** Downloads per month. */
   popularity: number;
@@ -45,9 +45,11 @@ export interface ModelSource {
 /** Repos whose files these engines do not load, or that are not a model of their own. */
 const NOT_LOADABLE = /gguf|mlx|onnx|openvino|(^|[-_.])(lora|adapter|draft|eagle\d*|mtp|dflash\d*|speculator)([-_.]|$)/i;
 
+/** Models of a page of ModelScope's. */
+const PAGE = 50;
 const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 
-const license = (raw: string) => (/^apache/i.test(raw) ? 'apache-2.0' : raw.toLowerCase());
+const license = (raw: string) => (/^apache/i.test(raw) ? 'apache-2.0' : /^mit\b/i.test(raw) ? 'mit' : raw.toLowerCase());
 
 function modelscope(inner: typeof fetch, env: ModelSource['env'], now: () => number): ModelSource {
   const hub = modelscopeHub(inner);
@@ -66,7 +68,7 @@ function modelscope(inner: typeof fetch, env: ModelSource['env'], now: () => num
     fetch: hub.fetch,
     env: { ...env, HF_TOKEN: undefined, HUGGING_FACE_HUB_TOKEN: undefined },
     locate: (repo) => hub.locate(repo),
-    list: async (q) => (await hub.list(q)).filter((m) => m.tags.includes('library:safetensors') && !NOT_LOADABLE.test(nameOf(m.id))).map(found),
+    list: async ({ limit = 20, ...q }) => (await Promise.all(Array.from({ length: Math.ceil(limit / PAGE) }, (_, i) => hub.list({ ...q, limit: Math.min(limit, PAGE), page: i + 1 })))).flat().filter((m) => m.tags.includes('library:safetensors') && !NOT_LOADABLE.test(nameOf(m.id))).map(found),
     page: (repo) => `${MODELSCOPE}/models/${repo}`,
   };
 }
@@ -98,7 +100,6 @@ function huggingface(inner: typeof fetch, env: ModelSource['env'], baseUrl: stri
     locate: async (repo) => ((await read(`/api/models/${repo}`)) as { id?: string } | undefined)?.id,
     list: async (q) => {
       const p = new URLSearchParams({ filter: 'safetensors', sort: q.sort === 'default' ? 'trendingScore' : 'downloads', direction: '-1', limit: String(q.limit ?? 20) });
-      if (q.page) p.set('skip', String((q.page - 1) * (q.limit ?? 20)));
       if (q.search) p.set('search', q.search);
       if (q.task) p.set('pipeline_tag', q.task);
       for (const e of ['downloads', 'createdAt', 'safetensors', 'cardData']) p.append('expand[]', e);

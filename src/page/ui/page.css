@@ -70,7 +70,12 @@ button { font: inherit; cursor: pointer; color: inherit; }
 .found li:last-child button { border-bottom: 0; }
 .found button:hover { background: var(--accent-soft); }
 .found small { color: var(--muted); white-space: nowrap; }
+#modelOrder { margin: 0 0 8px; }
+#modelMore { margin: 6px 0; }
 #modelNote { margin: 8px 0 0; }
+#modelNote:empty { display: none; }
+#modelRules { margin-top: 10px; font-size: 14px; overflow-wrap: anywhere; }
+#modelRules ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; }
 #modelNote:empty { display: none; }
 .segments { display: flex; border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 3px; background: var(--page); }
 .segments label { flex: 1 1 0; position: relative; text-align: center; }

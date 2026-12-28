@@ -44,14 +44,14 @@ describe('refreshed', () => {
 });
 
 describe('cards, suggestions and the engine', () => {
-  const listed = sourceOf({}, { list: () => Promise.resolve([{ id: 'a/Chat-9B', license: 'mit', createdAt: '1969-12-31', popularity: 9999 }]) });
+  const listed = sourceOf({}, { list: () => Promise.resolve([{ id: 'a/Chat-9B', license: 'mit', createdAt: '1969-12-31', popularity: 100_000 }]) });
 
   it('are read from their sites', async () => {
     const live = liveData(outside(), [listed], (s) => s.fetch, () => 0);
     const cards = await live.cards.get();
     expect(cards.length).toBeGreaterThan(5);
     expect(cards.find((c) => c.gpu.name === 'H100')?.rent).toEqual({ low: 2.02, usual: 3.72, clouds: 51 });
-    expect((await live.suggestions.get()).sizes.small[0]).toMatchObject({ id: 'a/Chat-9B' });
+    expect((await live.suggestions.get()).newest[0]).toMatchObject({ id: 'a/Chat-9B' });
     // The kinds of model it runs, without those it no longer does.
     expect(await live.engine.get()).toEqual({ version: '9.9.9', kinds: new Set(['Qwen3ForCausalLM']) });
     // On the clock of the machine when none is given.

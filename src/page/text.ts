@@ -3,6 +3,7 @@
  * are built so that no ending has to follow a name or a number.
  */
 import type { CacheFormat } from '../model/vllm-kv';
+import type { Order, Proposed, Rule } from '../web/discover';
 import { arrivalRate, type Load, type Purpose } from '../sizing/load';
 import { SLOWER, type Limit, type Verdict } from '../sizing/size';
 import { stepUs } from '../sizing/step';
@@ -17,6 +18,8 @@ export const num = (x: number, digits = 0): string => x.toLocaleString('tr-TR', 
 /** An estimate is good for two figures: 1.069 is said as 1.100. */
 export const rough = (x: number): string => num(x < 100 ? x : Number(x.toPrecision(2)), x < 10 ? 1 : 0);
 export const usd = (x: number): string => `${num(x < 10_000 ? Number(x.toPrecision(3)) : Number(x.toPrecision(4)), x < 10 ? 2 : 0)} $`;
+/** "35 milyar", "2,8 trilyon": the size of a model. */
+export const parameters = (billions: number): string => (billions >= 1000 ? `${num(billions / 1000, 2)} trilyon` : `${rough(billions)} milyar`);
 export const gb = (bytes: number): string => `${num(bytes / 1e9, bytes < 1e10 ? 1 : 0)} GB`;
 export const percent = (share: number): string => `%${num(share * 100)}`;
 
@@ -48,11 +51,29 @@ export const PURPOSE: Record<Purpose, { title: string; text: string }> = {
   code: { title: 'Kod', text: 'Kod yazan araçlar, ajanlar' },
 };
 
-export const SIZE = {
-  small: { title: 'Küçük', text: 'Hızlı ve ucuz; özet, basit sorular' },
-  medium: { title: 'Orta', text: 'Çoğu iş için dengeli' },
-  large: { title: 'Büyük', text: 'Zor işler; çok kart ister' },
-} as const;
+/** The two orders the proposed models are listed in. */
+export const ORDER: Record<Order, string> = { downloaded: 'En çok indirilen', newest: 'En yeni' };
+
+/** Licences that allow commercial use without conditions on who uses it. */
+const OPEN = new Set(['apache-2.0', 'mit']);
+
+/** Why a listed model is not proposed, for the page to say: nothing is left out without a word. */
+export const LEFT_OUT: Record<Rule, string> = {
+  replaced: 'Aynı modelin daha yeni sürümü çıkmış',
+  untried: 'vLLM ekibi denememiş',
+  copy: 'Başkasının modelinden yapılmış kopya ya da sürüm',
+  old: 'Bir yıldan eski',
+  small: '6 milyar parametreden küçük',
+  other: 'Sohbet için değil, güvenlik eğitimi silinmiş ya da boyu yazmıyor',
+};
+
+/** What a proposed model is, for someone who knows none: its size, what put it in the list, and a licence to look at. */
+export function listedLine(m: Pick<Proposed, 'paramsB' | 'popularity' | 'createdAt' | 'license' | 'unreadable'>, order: Order): string {
+  const b = m.paramsB as number;
+  const size = b < 20 ? 'Küçük ve hızlı' : b < 100 ? 'Dengeli, çoğu işe yeter' : 'Büyük, zor işler için';
+  const many = m.popularity >= 1e6 ? `${num(m.popularity / 1e6, 1)} milyon` : `${rough(m.popularity / 1000)} bin`;
+  return [size, order === 'newest' ? day(m.createdAt) : `ayda ${many} indirme`, !OPEN.has(m.license) && 'lisansına bakın', m.unreadable && 'bu sayfa henüz hesaplayamıyor'].filter(Boolean).join(' · ');
+}
 
 export const FORMAT: Record<string, string> = {
   bf16: 'tam boy (BF16)',
@@ -383,8 +404,7 @@ export function sceneOf(t: Pick<Traffic, 'each' | 'speed' | 'drowning' | 'copies
 
 /** A line about the model: "117 milyar parametre · 4 bit (MXFP4) · cevaptan önce düşünür". */
 export function modelLine(m: ModelInfo): string {
-  const size = m.paramsB >= 1000 ? `${num(m.paramsB / 1000, 2)} trilyon` : `${rough(m.paramsB)} milyar`;
-  return [`${size} parametre`, FORMAT[m.format] ?? m.format, m.thinks && 'cevaptan önce düşünür', m.vision && 'görsel de okur'].filter(Boolean).join(' · ');
+  return [`${parameters(m.paramsB)} parametre`, FORMAT[m.format] ?? m.format, m.thinks && 'cevaptan önce düşünür', m.vision && 'görsel de okur'].filter(Boolean).join(' · ');
 }
 
 /** Whether the engine runs the model, and from which release on. */

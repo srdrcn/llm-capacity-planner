@@ -13,7 +13,9 @@ const tmp = tempFolder('service-');
 afterAll(tmp.cleanup);
 
 const Q = 'Qwen/Qwen3-8B';
-const listed = [{ id: Q, downloads: 9000, createdAt: '2026-12-01T00:00:00Z', safetensors: { total: 8.2e9 }, cardData: { license: 'apache-2.0' } }];
+const listed = [{ id: Q, downloads: 190_000, createdAt: '2026-12-01T00:00:00Z', safetensors: { total: 8.2e9 }, cardData: { license: 'apache-2.0' } }];
+/** A listed model the hub has no config.json of. */
+let native: typeof listed;
 /** Addresses that do not answer. */
 let down: RegExp | undefined;
 let asked: string[];
@@ -30,7 +32,7 @@ const get = (async (input: string, init?: RequestInit) => {
   atOnce.most = Math.max(atOnce.most, ++atOnce.now);
   await hold;
   atOnce.now--;
-  return fakeHub({ [Q]: qwenRepo() }, listed)(url, init);
+  return fakeHub({ [Q]: qwenRepo(), 'Mistral/Native-9B': { ...qwenRepo(), configStatus: 404 } }, [...listed, ...native])(url, init);
 }) as unknown as typeof fetch;
 
 let folder = 0;
@@ -42,6 +44,7 @@ const plan = (over = {}) => JSON.stringify({ model: Q, tokens: '8k', ...over });
 
 beforeEach(() => {
   asked = [];
+  native = [];
   down = undefined;
   hold = undefined;
   atOnce = { now: 0, most: 0 };
@@ -51,7 +54,7 @@ describe('service', () => {
   it('answers what the page asks: models, search, cards, a model on every card, memory plan, status', async () => {
     const s = make();
     expect(s.sources).toEqual(['Hugging Face']);
-    expect(await s.answer('GET', '/api/models')).toMatchObject({ status: 200, body: { source: 'Hugging Face', sizes: { small: [{ id: Q }] } } });
+    expect(await s.answer('GET', '/api/models')).toMatchObject({ status: 200, body: { sources: ['Hugging Face'], tried: false, downloaded: [{ id: Q }], newest: [{ id: Q }] } });
     expect(await s.answer('GET', '/api/models?q=qwen')).toMatchObject({ status: 200, body: { models: [{ id: Q, paramsB: 8 }] } });
     const cards = (await s.answer('GET', '/api/gpus')).body as unknown[];
     expect(cards.length).toBeGreaterThan(5);
@@ -152,6 +155,14 @@ describe('readAhead', () => {
   it('reads the listings and the models proposed, and says how it went', async () => {
     expect(await said()).toEqual(['suggestions: read', 'proposed models read']);
     expect(asked.some((u) => u.includes('config.json'))).toBe(true);
+  });
+
+  it('does not try a model whose files it cannot read', async () => {
+    native = [{ ...(listed[0] as (typeof listed)[0]), id: 'Mistral/Native-9B', downloads: 150_000 }];
+    const s = make();
+    await s.readAhead(() => undefined);
+    expect((await s.answer('GET', '/api/models')).body).toMatchObject({ downloaded: [{ id: Q }, { id: 'Mistral/Native-9B', unreadable: true }] });
+    expect(asked.filter((u) => u.includes('Native-9B'))).toEqual([`${HUB}/Mistral/Native-9B/resolve/main/config.json`]);
   });
 
   it('stops at the listings when they cannot be read', async () => {

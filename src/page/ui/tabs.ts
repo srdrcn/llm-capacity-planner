@@ -146,6 +146,7 @@ const cards: Tab = {
         ),
       ),
       h('p', { style: 'margin-top:12px' }, h('button', { type: 'button', class: 'chip', 'aria-pressed': String(allCards), onclick: () => ((allCards = !allCards), cards.draw(panel, app)) }, allCards ? 'Yalnızca önerilenleri göster' : `Bütün kartları göster (${num(app.view.cards.length)})`)),
+      h('p', { class: 'small muted' }, 'Yalnızca NVIDIA kartları hesaplanır. Öneriye en az 40 GB bellekli, 2022’den bu yana çıkan nesillerin sunucu ve iş istasyonu kartları girer. Oyuncu kartları, eski nesiller, Çin pazarı için yapılanlar ve aynı kartın yavaş (Max-Q) hâli önerilmez; hepsi “Bütün kartları göster” ile listede görünür ve seçilebilir.'),
       h('p', { class: 'small muted' }, 'Satın alma, kartların liste fiyatı ile onları taşıyacak sunucuların kabaca bedelidir; mağazalar liste fiyatından fazlasını isteyebilir. Kira, bu kartı veren firmaların fiyatlarının ortasıdır; ayda 730 saat sayılır. Kendi teklifinizi “Varsayımları değiştir” bölümüne yazabilirsiniz.'),
     );
   },
@@ -154,7 +155,8 @@ const cards: Tab = {
 // --- models ---------------------------------------------------------------------------------------------------------------
 const compared = new Map<string, ModelAnswer | Trouble | undefined>();
 let comparing = 0;
-let perSize = 2;
+/** Models of each list in the comparison. */
+let perList = 3;
 /** Reads the models of the comparison, two at a time, and shows each as it comes. */
 async function compare(app: Ready, ids: string[], again: () => void): Promise<void> {
   const mine = ++comparing;
@@ -180,7 +182,7 @@ const models: Tab = {
   draw(panel, app) {
     const s = app.suggestions;
     if (!s) return show(panel, h('p', { class: 'muted' }, 'Model listesine şu an ulaşılamıyor.'));
-    const listed = (['small', 'medium', 'large'] as const).flatMap((size) => s.sizes[size].slice(0, perSize).map((m) => m.id));
+    const listed = [...s.downloaded.slice(0, perList), ...s.newest.slice(0, perList)].flatMap((m) => (m.unreadable ? [] : [m.id]));
     const ids = [...new Set([app.state.model as string, ...(app.answer.model.lighter ?? []).map((l) => l.id), ...listed])];
     const { shown, load } = app.view;
     const again = () => {
@@ -222,7 +224,7 @@ const models: Tab = {
           h('tbody', {}, ids.map(row)),
         ),
       ),
-      perSize < 4 && h('p', { style: 'margin-top:12px' }, h('button', { type: 'button', class: 'chip', onclick: () => ((perSize = 4), models.draw(panel, app)) }, 'Daha fazla model')),
+      perList < s.newest.length && h('p', { style: 'margin-top:12px' }, h('button', { type: 'button', class: 'chip', onclick: () => ((perList = s.newest.length), models.draw(panel, app)) }, 'Daha fazla model')),
       h('p', { class: 'small muted' }, 'Büyük model daha zor işleri yapar, ama daha pahalıdır. Hangisinin yettiğini en iyi kendi sorularınızla denersiniz.'),
     );
   },

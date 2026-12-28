@@ -17,10 +17,13 @@
   <form id="ask" class="card">
     <fieldset>
       <legend>1. Hangi model?</legend>
+      <div id="modelOrder" hidden></div>
       <div id="models" class="rows"></div>
+      <button type="button" class="link" id="modelMore" hidden>Daha fazla göster</button>
       <label class="search"><span class="unseen">Başka bir model ara</span><input id="words" type="search" autocomplete="off" spellcheck="false" placeholder="Başka model ara: gpt-oss, Qwen3…"></label>
       <ul id="found" class="found" hidden></ul>
       <p id="modelNote" class="small muted" role="status">Güncel modeller aranıyor…</p>
+      <details id="modelRules" hidden></details>
     </fieldset>
     <fieldset>
       <legend>2. Ne için kullanılacak?</legend>

@@ -1,9 +1,10 @@
 /** The page: the choices on the left, the answer on the right. Everything after the model is read is worked out here. */
 import type { Load, Purpose } from '../../sizing/load';
 import type { Service } from '../../sizing/advice';
+import type { Order, Proposed, Rule, Suggestions } from '../../web/discover';
 import type { CardAnswer } from '../../web/model';
 import { addressOf, cardKey, MOST_CARDS, MOST_PEOPLE, priceWithin, START, stateOf, within, type Mode, type OwnKey, type State } from '../state';
-import { headlineOf, nameOf, notesOf, num, percent, PROBLEM, PURPOSE, rough, sceneOf, SIZE, tilesOf, UNIT, usd, VERDICT, WORDS, words } from '../text';
+import { headlineOf, LEFT_OUT, listedLine, nameOf, notesOf, num, ORDER, parameters, percent, PROBLEM, PURPOSE, rough, sceneOf, tilesOf, UNIT, usd, VERDICT, WORDS, words } from '../text';
 import { trafficOf } from '../traffic';
 import { viewOf, type Shown, type View } from '../view';
 import { Failure, find, memory, status, suggestions, type App, type Trouble } from './app';
@@ -46,21 +47,41 @@ function stepper(label: string): { box: HTMLElement; more: HTMLElement; set(n: n
 
 const [count, ownCount] = [stepper('Kart sayısı'), stepper('Kaç kartınız var')];
 
-const SIZES = Object.keys(SIZE) as (keyof typeof SIZE)[];
+/** Models shown before "Daha fazla" is pressed. */
+const FEW = 5;
+let order: Order = 'downloaded';
+let few = true;
 function modelRows(): void {
   const s = app.suggestions;
-  const row = (id: string, title: string, text: string, paramsB?: number) =>
-    h('label', { class: 'row' }, h('input', { type: 'radio', name: 'model', value: id, checked: id === state.model, onchange: () => change({ model: id }) }), h('span', {}, h('span', { class: 'name' }, nameOf(id)), h('span', { class: 'size' }, paramsB ? `${rough(paramsB)} milyar` : ''), h('small', {}, `${title} · ${text}`)));
-  const first = s ? SIZES.flatMap((size) => (s.sizes[size][0] ? [{ size, ...s.sizes[size][0] }] : [])) : [];
+  const row = (id: string, text: string, paramsB?: number) =>
+    h('label', { class: 'row' }, h('input', { type: 'radio', name: 'model', value: id, checked: id === state.model, onchange: () => change({ model: id }) }), h('span', {}, h('span', { class: 'name' }, nameOf(id)), h('span', { class: 'size' }, paramsB ? parameters(paramsB) : ''), h('small', {}, text)));
+  const all = s?.[order] ?? [];
+  const first = few ? all.slice(0, FEW) : all;
   const read = app.answer?.model.asked === state.model ? app.answer?.model : undefined;
-  const other = state.model && !first.some((m) => m.id === state.model) ? [row(state.model, 'Seçtiğiniz model', read ? read.source : trouble ? PROBLEM[trouble].title : 'okunuyor…', read?.paramsB)] : [];
-  const rows = [...other, ...first.map((m) => row(m.id, SIZE[m.size].title, SIZE[m.size].text, m.paramsB))];
-  const key = JSON.stringify([state.model, rows.length, first.map((m) => m.id), app.answer?.model.asked, trouble]);
+  const other = state.model && !first.some((m) => m.id === state.model) ? [row(state.model, `Seçtiğiniz model · ${read ? read.source : trouble ? PROBLEM[trouble].title : 'okunuyor…'}`, read?.paramsB)] : [];
+  const rows = [...other, ...first.map((m) => row(m.id, listedLine(m, order), !m.unsure ? m.paramsB : m.id === state.model ? read?.paramsB : undefined))];
+  const key = JSON.stringify([state.model, order, first.map((m) => m.id), app.answer?.model.asked, trouble]);
+  $('modelOrder').hidden = all.length === 0;
+  $('modelMore').hidden = all.length <= first.length;
   if ($('models').dataset.key === key) return;
   $('models').dataset.key = key;
   const inside = $('models').contains(document.activeElement);
   show($('models'), rows);
   if (inside) $('models').querySelector<HTMLInputElement>('input:checked')?.focus();
+}
+
+/** How the list is made and what is not in it, by name. */
+function rules(s: Suggestions): void {
+  const out = (Object.keys(LEFT_OUT) as Rule[]).filter((r) => s.leftOut[r].count > 0);
+  const title = (r: Rule) => (r === 'untried' && !s.tried ? 'Ayda 100 binden az indiriliyor' : LEFT_OUT[r]);
+  $('modelRules').hidden = false;
+  show($('modelRules'), [
+    h('summary', {}, 'Bu liste nasıl seçiliyor?'),
+    h('p', {}, `${s.sources.join(' ve ')} sitelerinin öne çıkan ve en çok indirilen modelleri birleştirilir; ${s.tried ? 'vLLM ekibinin (modeli çalıştıran programı yapanlar) denediği modeller, bir de onların listesindeki yapımcıların ayda 100 binden çok indirilen modelleri gösterilir' : 'ayda 100 binden çok indirilen modeller gösterilir'}. Her sıralamada en çok 12 model yer alır. Liste 6 saatte bir kendiliğinden yenilenir; indirme sayısı bu sitelerin toplamıdır.`),
+    h('p', {}, 'Listeye girmeyenler, en çok indirilenleriyle:'),
+    h('ul', {}, out.map((r) => h('li', {}, h('b', {}, `${title(r)} (${num(s.leftOut[r].count)}): `), `${s.leftOut[r].most.map(nameOf).join(', ')}${s.leftOut[r].count > s.leftOut[r].most.length ? '…' : '.'}`))),
+    h('p', {}, 'Bunların hepsini yukarıdaki arama kutusuna adını yazarak yine seçebilirsiniz.'),
+  ]);
 }
 
 /** The slider runs by powers of ten: 10 people and 10,000 are both easy to set. */
@@ -228,7 +249,7 @@ search.oninput = () => {
     const exact = /^[\w.-]+\/[\w.-]+$/.test(q) && !list?.some((m) => m.id === q) ? [{ id: q, paramsB: undefined }] : [];
     const all = [...exact, ...(list ?? [])];
     $('found').hidden = all.length === 0;
-    show($('found'), all.map((m) => h('li', {}, h('button', { type: 'button', onclick: () => pick(m.id) }, m.id, m.paramsB ? h('small', {}, `${rough(m.paramsB)} milyar`) : undefined))));
+    show($('found'), all.map((m) => h('li', {}, h('button', { type: 'button', onclick: () => pick(m.id) }, m.id, m.paramsB ? h('small', {}, parameters(m.paramsB)) : undefined))));
     $('modelNote').textContent = all.length ? '' : list ? 'Bu adla bir model bulunamadı.' : 'Arama kaynağına şu an ulaşılamıyor.';
   }, 350);
 };
@@ -458,6 +479,8 @@ async function read(): Promise<void> {
 }
 
 show($('purpose'), segments<Purpose>('purpose', 'Ne için kullanılacak', (Object.keys(PURPOSE) as Purpose[]).map((value) => ({ value, title: PURPOSE[value].title })), state.purpose, (value) => change({ purpose: value, own: {} })), h('p', { class: 'small muted', id: 'purposeText' }));
+show($('modelOrder'), segments<Order>('order', 'Modellerin sırası', (Object.keys(ORDER) as Order[]).map((value) => ({ value, title: ORDER[value] })), order, (value) => ((order = value), modelRows())));
+$('modelMore').onclick = () => ((few = false), modelRows());
 show($('mode'), segments<Mode>('mode', 'Kart seçimi', [{ value: 'advise', title: 'Siz önerin' }, { value: 'own', title: 'Kartım var' }, { value: 'budget', title: 'Bütçem var' }], state.mode, (value) => change({ mode: value })));
 tabs();
 addEventListener('hashchange', () => {
@@ -482,8 +505,8 @@ suggestions().then(
   (s) => {
     app.suggestions = s;
     $('modelNote').textContent = '';
-    const first = s.sizes.medium[0] ?? s.sizes.small[0] ?? s.sizes.large[0];
-    if (!state.model && first) change({ model: first.id });
+    rules(s);
+    if (!state.model) change({ model: (s.downloaded.find((m) => !m.unreadable) ?? s.downloaded[0] as Proposed).id });
     else schedule();
   },
   (e: unknown) => {
