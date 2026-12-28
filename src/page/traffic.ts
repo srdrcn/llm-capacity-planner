@@ -140,3 +140,13 @@ export function momentOf({ engine, requests, served }: Run, atUs: number, from =
   m.used = Math.min(1, m.used);
   return m;
 }
+
+/** Moments looked at for the one below. */
+const LOOKS = 90;
+
+/** The moment of the play with the most requests on the cards: what a picture that does not move shows. */
+export function fullestUs(t: Traffic): number {
+  const times = Array.from({ length: LOOKS }, (_, i) => t.startUs + ((t.endUs - t.startUs) * (i + 0.5)) / LOOKS);
+  const at = (us: number) => t.runs.reduce((n, run) => n + momentOf(run, us).running.length, 0);
+  return times.reduce((best, us) => (at(us) > at(best) ? us : best));
+}

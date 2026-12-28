@@ -4,7 +4,7 @@
  * is only drawn on its way there.
  */
 import { num } from '../text';
-import { momentOf, type Run, type Traffic } from '../traffic';
+import { fullestUs, momentOf, type Run, type Traffic } from '../traffic';
 
 /** What one copy looks like, and the shares of a card's memory that never change. */
 export interface Look {
@@ -458,7 +458,10 @@ export function stageOf(canvas: HTMLCanvasElement, onMoment: (c: Counters) => vo
         const f = filled.get(cell) ?? { sum: 0, count: 0 };
         filled.set(cell, { sum: f.sum + x.share, count: f.count + 1 });
       }
-      for (const [i, f] of filled) (list[i] as Box).h >= SHEET.least ? sheet(list[i] as Box, f.sum / f.count, corner) : square(list[i] as Box, f.sum / f.count, corner);
+      for (const [i, f] of filled) {
+        const cell = list[i] as Box;
+        (cell.h >= SHEET.least ? sheet : square)(cell, f.sum / f.count, corner);
+      }
     });
 
     // The people: grey while they read or work, orange while they wait, green while words come.
@@ -577,8 +580,8 @@ export function stageOf(canvas: HTMLCanvasElement, onMoment: (c: Counters) => vo
       look = l;
       begin(t);
       layout();
-      // A picture for those who want nothing to move: a while after the start, when the cards are at work.
-      if (still.matches) atUs = t.startUs + (t.endUs - t.startUs) * 0.4;
+      // A picture for those who want nothing to move: the cards at work.
+      if (still.matches) atUs = fullestUs(t);
       picture();
       last = performance.now();
       go();

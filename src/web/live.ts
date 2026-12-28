@@ -51,11 +51,17 @@ export function refreshed<T>(read: () => Promise<T>, maxAgeMs: number | ((value:
   };
 }
 
+/** A release of the engine, and the kinds of model its own list says it runs ("Qwen3ForCausalLM"); undefined when the list could not be read. */
+export interface Engine {
+  version: string;
+  kinds?: ReadonlySet<string>;
+}
+
 export interface Live {
   cards: Refreshed<Card[]>;
   suggestions: Refreshed<Suggestions>;
   /** The latest vLLM release; undefined when it could not be read. */
-  engine: Refreshed<string | undefined>;
+  engine: Refreshed<Engine | undefined>;
   /** The kernel measurements in use. */
   kernels(): Kernels;
   /** How far the calculation was from measured servers, site by site. */
@@ -68,6 +74,17 @@ export interface Live {
 }
 
 export const ENGINE_URL = 'https://pypi.org/pypi/vllm/json';
+export const kindsUrl = (version: string): string => `https://raw.githubusercontent.com/vllm-project/vllm/v${version}/vllm/model_executor/models/registry.py`;
+
+async function readEngine(get: typeof fetch): Promise<Engine | undefined> {
+  const res = await get(ENGINE_URL);
+  const version = res.ok ? ((await res.json()) as { info?: { version?: string } }).info?.version : undefined;
+  if (version === undefined) return undefined;
+  const list = await get(kindsUrl(version)).then((r) => (r.ok ? r.text() : ''), () => '');
+  // A kind it runs is followed by where its code is; one it no longer runs, by the last version that did.
+  const kinds = new Set([...list.matchAll(/^ {4}"(\w+)": \(/gm)].map((m) => m[1] as string));
+  return { version, ...(kinds.size > 0 ? { kinds } : {}) };
+}
 
 /** How much worse newer kernel measurements may do and still be used: less than this is chance. */
 const NO_WORSE = 1.1;
@@ -104,16 +121,9 @@ export function liveData(get: typeof fetch, sources: readonly ModelSource[], fil
     cards,
     suggestions: refreshed(() => suggest(sources, now()), 6 * HOUR, now),
     engine: refreshed(
-      async () => {
-        try {
-          const res = await get(ENGINE_URL);
-          return res.ok ? ((await res.json()) as { info?: { version?: string } }).info?.version : undefined;
-        } catch {
-          return undefined;
-        }
-      },
+      () => readEngine(get).catch(() => undefined),
       // A site that gave nothing is asked again within the hour.
-      (value) => (value === undefined ? HOUR : DAY),
+      (value) => (value?.kinds === undefined ? HOUR : DAY),
       now,
     ),
     kernels: () => kernels,

@@ -10,16 +10,13 @@ export interface Rows {
   time: number[];
 }
 
-/** Solves the square system by elimination with pivots; undefined when it has no single solution. */
+/** Solves normal equations by elimination (their matrix needs no pivots); undefined when they have no single solution. */
 function solve(a: number[][], b: number[]): number[] | undefined {
   const n = b.length;
   const m = a.map((row, i) => [...row, b[i] as number]);
   for (let c = 0; c < n; c++) {
-    let p = c;
-    for (let r = c + 1; r < n; r++) if (Math.abs(m[r]?.[c] as number) > Math.abs(m[p]?.[c] as number)) p = r;
-    [m[c], m[p]] = [m[p] as number[], m[c] as number[]];
     const top = m[c] as number[];
-    if (Math.abs(top[c] as number) < 1e-12) return undefined;
+    if ((top[c] as number) < 1e-12) return undefined;
     for (let r = c + 1; r < n; r++) {
       const row = m[r] as number[];
       const f = (row[c] as number) / (top[c] as number);
@@ -39,44 +36,39 @@ function solve(a: number[][], b: number[]): number[] | undefined {
 /** Non-negative least squares from the normal equations (Lawson and Hanson's active set). */
 export function nnls(gram: number[][], target: number[]): number[] {
   const n = target.length;
+  const small = 1e-9 * Math.max(...target.map(Math.abs));
   let x = new Array<number>(n).fill(0);
-  const used = new Set<number>();
-  const free = (set: ReadonlySet<number>) => {
-    const at = [...set];
-    const s = solve(at.map((i) => at.map((j) => gram[i]?.[j] as number)), at.map((i) => target[i] as number));
-    return s && new Map(at.map((i, k) => [i, s[k] as number]));
-  };
+  let used: number[] = [];
   const skipped = new Set<number>();
   for (let round = 0; round < 10 * n; round++) {
     // The term outside the sum that would lower the error most.
-    let best = -1;
-    let most = 1e-9;
-    for (let i = 0; i < n; i++) {
-      if (used.has(i) || skipped.has(i)) continue;
-      const pull = (target[i] as number) - (gram[i] as number[]).reduce((a, g, j) => a + g * (x[j] as number), 0);
-      if (pull > most) [best, most] = [i, pull];
-    }
-    if (best < 0) return x;
-    used.add(best);
+    const pull = target.map((t, i) => (used.includes(i) || skipped.has(i) ? 0 : t - (gram[i] as number[]).reduce((a, g, j) => a + g * (x[j] as number), 0)));
+    const best = pull.indexOf(Math.max(...pull));
+    if ((pull[best] as number) <= small) break;
+    const before = { x, used };
+    used = [...used, best];
     for (;;) {
-      const s = free(used);
-      if (!s) {
-        used.delete(best);
+      const s = solve(used.map((i) => used.map((j) => gram[i]?.[j] as number)), used.map((i) => target[i] as number));
+      // No single solution with this term, or by rounding none above zero: the sum does without it.
+      if (!s || (s[used.indexOf(best)] as number) <= 0) {
+        ({ x, used } = before);
         skipped.add(best);
         break;
       }
-      const negative = [...s].filter(([, v]) => v <= 0).map(([i]) => i);
-      if (negative.length === 0) {
-        x = x.map((_, i) => s.get(i) ?? 0);
+      const next = new Array<number>(n).fill(0);
+      used.forEach((i, k) => (next[i] = s[k] as number));
+      // On the way to this solution some term may reach zero: the first one that does is left out.
+      const [out] = used
+        .filter((i) => (next[i] as number) <= 0)
+        .map((i) => ({ term: i, share: (x[i] as number) / Math.max(Number.MIN_VALUE, (x[i] as number) - (next[i] as number)) }))
+        .sort((a, b) => a.share - b.share);
+      if (!out) {
+        x = next;
         skipped.clear();
         break;
       }
-      // Walks towards the solution until the first term reaches zero, and leaves that one out.
-      const step = Math.min(...negative.map((i) => (x[i] as number) / ((x[i] as number) - (s.get(i) as number) || 1)));
-      x = x.map((v, i) => (used.has(i) ? v + step * ((s.get(i) as number) - v) : 0));
-      for (const i of negative) if ((x[i] as number) <= 1e-12) used.delete(i);
-      if (!used.has(best)) skipped.add(best);
-      if (used.size === 0) break;
+      x = x.map((v, i) => (i === out.term ? 0 : v + out.share * ((next[i] as number) - v)));
+      used = used.filter((i) => i !== out.term);
     }
   }
   return x;

@@ -19,6 +19,7 @@ import { compatOf } from '../planner/plan';
 import { cardRoom } from '../planner/room';
 import type { Way } from '../sizing/size';
 import type { Card } from './cards';
+import type { Engine } from './live';
 import type { ModelSource } from './sources';
 
 export interface ModelInfo {
@@ -44,6 +45,8 @@ export interface ModelInfo {
   /** Size of its files, GB. */
   filesGB: number;
   engine: 'vLLM';
+  /** Whether the latest release of the engine lists this kind of model; undefined when its list could not be read. */
+  listed?: { version: string; known: boolean };
   /** The compatibility matrix has rules for this model. */
   compatChecked: boolean;
 }
@@ -96,6 +99,8 @@ const REPO = /^(?!\.+\/)[\w.-]+\/(?!\.+$)[\w.-]+$/;
 export interface ReadModel {
   planner: ReturnType<typeof plannerModel>;
   speed: SpeedShape;
+  /** What its settings call the kind of model it is ("Qwen3ForCausalLM"). */
+  kind?: string;
   template?: string;
   fileBytes: number;
 }
@@ -113,7 +118,9 @@ export async function readModel(hub: HubClient, repo: string): Promise<ReadModel
   ]);
   const planner = plannerModel(remote.config, remote.facts, remote.shape, remote.tensors, matrixRepo(repo));
   const template = chatTemplateOf(settings, written);
-  return { planner, speed: speedShapeOf(remote.config, planner), fileBytes: remote.fileBytes, ...(template === undefined ? {} : { template }) };
+  const { architectures } = remote.config as { architectures?: unknown };
+  const kind: unknown = Array.isArray(architectures) ? architectures[0] : undefined;
+  return { planner, speed: speedShapeOf(remote.config, planner), fileBytes: remote.fileBytes, ...(typeof kind === 'string' ? { kind } : {}), ...(template === undefined ? {} : { template }) };
 }
 
 /** A template's own setting for thinking when the request names none: "off". */
@@ -207,6 +214,7 @@ export interface ModelDeps {
   sources: readonly ModelSource[];
   cards: readonly Card[];
   kernels: Kernels;
+  engine: Engine | undefined;
   /** Reads a site's files (the server puts its cache in it). */
   files(source: ModelSource): typeof fetch;
 }
@@ -255,6 +263,7 @@ export async function modelAnswer(asked: string, deps: ModelDeps): Promise<Model
         hostGB: short(weights(1).hostBytes / 1e9),
         filesGB: short(m.fileBytes / 1e9),
         engine: 'vLLM',
+        ...(m.kind !== undefined && deps.engine?.kinds ? { listed: { version: deps.engine.version, known: deps.engine.kinds.has(m.kind) } } : {}),
         compatChecked: compatOf(m.planner, { engine: 'vllm', kvCache: 'auto' }, (deps.cards[0] as Card).gpu.id, false) !== undefined,
       };
       const { version, published, cards } = deps.kernels;

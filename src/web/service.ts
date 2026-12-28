@@ -108,8 +108,8 @@ export function service({ env, fetch: get, platform, now = Date.now }: ServiceDe
       }
       case '/api/model': {
         const id = url.searchParams.get('id')?.trim() ?? '';
-        const cards = await fromLive('cards', live.cards.get());
-        const r = await once<ModelResult>(`model ${id}`, () => modelAnswer(id, { sources, cards, kernels: live.kernels(), files }));
+        const [cards, engine] = await Promise.all([fromLive('cards', live.cards.get()), live.engine.get()]);
+        const r = await once<ModelResult>(`model ${id}`, () => modelAnswer(id, { sources, cards, engine, kernels: live.kernels(), files }));
         return r.ok ? { status: 200, body: r.answer } : { status: STATUS[r.problem], body: { problem: r.problem, error: r.detail } };
       }
       case '/api/status': {
@@ -124,7 +124,7 @@ export function service({ env, fetch: get, platform, now = Date.now }: ServiceDe
             cards: cards && { count: cards.value.length, readAt: cards.readAt },
             kernels: { version, published },
             accuracy: live.accuracy(),
-            engine: { checked: compatJson.engines.find((e) => e.engine === 'vllm')?.version, checkedOn: compatJson.checkedOn, latest: live.engine.peek()?.value },
+            engine: { checked: compatJson.engines.find((e) => e.engine === 'vllm')?.version, checkedOn: compatJson.checkedOn, latest: live.engine.peek()?.value?.version },
           },
         };
       }

@@ -19,8 +19,9 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
-      // The entry only wires process.argv, stdout and the network into cli/run.ts, which the tests cover.
-      exclude: ['src/**/*.d.ts', 'src/main.ts', 'src/server.ts'],
+      // The entries only wire the process and the network into src/cli and src/web; src/page/ui draws what the modules
+      // of src/page say, and is tried in a browser (test/e2e/page.e2e.test.ts).
+      exclude: ['src/**/*.d.ts', 'src/main.ts', 'src/server.ts', 'src/page/ui/**'],
       reporter: ['text-summary', 'html', 'json-summary'],
       reportsDirectory: 'coverage',
       thresholds: { statements: 100, branches: 100, functions: 100, lines: 100 },

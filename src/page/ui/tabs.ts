@@ -283,7 +283,7 @@ const own: Tab = {
         h(
           'div',
           { class: 'found-box' },
-          h('p', {}, h('b', {}, `Kelime başına ${num(p.wordMs, 1)} ms ölçtünüz; hesap ${num(p.wordMs / pace, 1)} ms diyordu.`), ` Gerçek süre hesabın ${num(pace, 2)} katı.`),
+          h('p', {}, h('b', {}, `Token başına ${num(p.wordMs, 1)} ms ölçtünüz; hesap ${num(p.wordMs / pace, 1)} ms diyordu.`), ` Gerçek süre hesabın ${num(pace, 2)} katı.`),
           h('button', { type: 'button', class: 'main', onclick: () => app.change({ pace: Number(pace.toFixed(3)) }) }, 'Hesabı buna göre ayarla'),
         ),
       );
@@ -317,6 +317,7 @@ const technical: Tab = {
     const facts: [string, Child][] = [
       ['Model', [link(model.id, model.page), ` · ${modelLine(model)}. Bir kelime bunun ${rough(model.activeB)} milyar parametresinden geçer.`]],
       ['Dosyaları', `${num(model.filesGB, 1)} GB, ${FORMAT[model.format] ?? model.format}${model.maxTokens ? `; en çok ${num(model.maxTokens)} token okur` : ''}.${model.asked === model.id ? '' : ` ${model.asked} yerine yayıncısının bu sürümü alındı.`}`],
+      ...(model.listed ? ([['Çalıştıran yazılım', `vLLM ${model.listed.version}; ${model.listed.known ? 'kendi listesine göre bu model türünü çalıştırıyor' : 'kendi listesinde bu model türü yok'}.${model.compatChecked ? '' : ' Bu tür çok yeni olduğu için karta özel kuralları henüz doğrulanmadı.'}`]] as [string, Child][]) : []),
       ...(shown && way
         ? ([
             ['Kart', `${shown.card.name}, ${num(shown.card.memoryGB)} GB; bir sunucuda en çok ${num(shown.card.perServer)} tane; ${num(shown.card.powerW)} W. Süreler ${shown.card.measured?.own ? 'bu kartın kendi ölçümlerinden' : `${shown.card.measured?.name} ölçümlerinden oranlanarak`} alındı.`],

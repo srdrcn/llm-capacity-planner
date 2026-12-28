@@ -226,7 +226,9 @@ export function notesOf(a: ModelAnswer, v: View, shown: Shown): string[] {
   if (service && card.measured && !card.measured.own) notes.push(`${card.name} için yayımlanmış ölçüm yok; süreler aynı kuşaktan ölçülmüş bir karttan, bellek hızı ve işlem gücü oranıyla hesaplandı.`);
   if (service?.fleet.way.small) notes.push('Konuşmalar bellekte yarı boyda (FP8) tutuluyor; başlatma komutuna bunun ayarı eklendi. Cevaplardaki fark çoğu işte görülmez.');
   if (a.model.hostGB > 1) notes.push(`Modelin kelime tabloları kartta değil sunucunun kendi belleğinde durur: her kopya için yaklaşık ${num(a.model.hostGB)} GB boş RAM gerekir.`);
-  if (!a.model.compatChecked) notes.push('Bu model türü için uyumluluk kuralımız yok: vLLM’in çalıştırdığını önce küçük bir denemeyle doğrulayın.');
+  const { listed, compatChecked } = a.model;
+  if (listed?.known === false) notes.unshift(`vLLM’in son sürümü (${listed.version}) bu model türünü listelemiyor: hiç çalışmayabilir ya da çok daha yavaş çalışır. Almadan önce mutlaka deneyin.`);
+  else if (!listed && !compatChecked) notes.push('vLLM’in bu model türünü çalıştırıp çalıştırmadığına şu an bakamadık: önce küçük bir denemeyle doğrulayın.');
   if (service && option.sure === undefined && service.verdict !== 'sure') notes.push('Bu kartla, sayısı ne olursa olsun, kötü ihtimalde istenen hız tutmuyor.');
   if (v.load.longest === a.model.maxTokens) notes.push(`Model en çok ${num(a.model.maxTokens)} token okuyabiliyor; daha uzun istekler kısaltıldı.`);
   return notes;

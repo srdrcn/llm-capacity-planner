@@ -1,10 +1,11 @@
 /** The page: the choices on the left, the answer on the right. Everything after the model is read is worked out here. */
 import type { Load, Purpose } from '../../sizing/load';
 import type { Service } from '../../sizing/advice';
+import type { CardAnswer } from '../../web/model';
 import { addressOf, cardKey, MOST_CARDS, MOST_PEOPLE, priceWithin, START, stateOf, within, type Mode, type OwnKey, type State } from '../state';
 import { headlineOf, nameOf, notesOf, num, percent, PROBLEM, PURPOSE, rough, sceneOf, SIZE, tilesOf, UNIT, usd, VERDICT, WORDS, words } from '../text';
 import { trafficOf } from '../traffic';
-import { viewOf, type Shown } from '../view';
+import { viewOf, type Shown, type View } from '../view';
 import { Failure, find, memory, status, suggestions, type App, type Trouble } from './app';
 import { $, h, segments, show } from './dom';
 import { screenOf } from './screen';
@@ -51,9 +52,10 @@ function modelRows(): void {
   const row = (id: string, title: string, text: string, paramsB?: number) =>
     h('label', { class: 'row' }, h('input', { type: 'radio', name: 'model', value: id, checked: id === state.model, onchange: () => change({ model: id }) }), h('span', {}, h('span', { class: 'name' }, nameOf(id)), h('span', { class: 'size' }, paramsB ? `${rough(paramsB)} milyar` : ''), h('small', {}, `${title} · ${text}`)));
   const first = s ? SIZES.flatMap((size) => (s.sizes[size][0] ? [{ size, ...s.sizes[size][0] }] : [])) : [];
-  const other = state.model && !first.some((m) => m.id === state.model) ? [row(state.model, 'Seçtiğiniz model', app.answer?.model.asked === state.model ? app.answer.model.source : 'okunuyor…', app.answer?.model.asked === state.model ? app.answer.model.paramsB : undefined)] : [];
+  const read = app.answer?.model.asked === state.model ? app.answer?.model : undefined;
+  const other = state.model && !first.some((m) => m.id === state.model) ? [row(state.model, 'Seçtiğiniz model', read ? read.source : trouble ? PROBLEM[trouble].title : 'okunuyor…', read?.paramsB)] : [];
   const rows = [...other, ...first.map((m) => row(m.id, SIZE[m.size].title, SIZE[m.size].text, m.paramsB))];
-  const key = JSON.stringify([state.model, rows.length, first.map((m) => m.id), app.answer?.model.asked]);
+  const key = JSON.stringify([state.model, rows.length, first.map((m) => m.id), app.answer?.model.asked, trouble]);
   if ($('models').dataset.key === key) return;
   $('models').dataset.key = key;
   const inside = $('models').contains(document.activeElement);
@@ -133,31 +135,40 @@ function price(id: string, set: (value: string) => void): { box: HTMLElement; in
   const [name, small] = [h('span'), h('small')];
   return { box: h('label', {}, name, input, small), input, name, small };
 }
+/** The card the price field is about: the one shown, but the same one as long as somebody types, whatever is proposed meanwhile. */
+let priceFor = '';
 const cardPrice = price('cardPrice', (value) => {
-  const card = app.view?.shown?.card;
-  if (!card) return;
-  const { [cardKey(card.id)]: _, ...others } = state.prices[state.pay];
+  const { [priceFor]: _, ...others } = state.prices[state.pay];
   const v = priceWithin(state.pay, value);
-  change({ prices: { ...state.prices, [state.pay]: v === undefined ? others : { ...others, [cardKey(card.id)]: v } } });
+  change({ prices: { ...state.prices, [state.pay]: v === undefined ? others : { ...others, [priceFor]: v } } });
 });
+cardPrice.input.onblur = () => schedule();
 const serverPrice = price('serverPrice', (value) => change({ serverUsd: priceWithin('server', value) }));
-function prices(shown: Shown): void {
-  const { card, purchase } = shown;
+const ownPrices = h('p', { class: 'small muted' });
+function prices(view: View & { shown: Shown }): void {
   const buy = state.pay === 'buy';
-  const own = state.prices[state.pay][cardKey(card.id)] !== undefined;
+  const own = state.prices[state.pay];
+  if (document.activeElement !== cardPrice.input) priceFor = cardKey(view.shown.card.id);
+  const card = view.cards.find((c) => cardKey(c.id) === priceFor) as CardAnswer;
   cardPrice.name.textContent = buy ? `Kart fiyatı: ${card.name}, tanesi ($)` : `Kira: ${card.name}, kart başına saatte ($)`;
-  cardPrice.small.textContent = own
-    ? 'Sizin fiyatınız. Silerseniz yayımlanan fiyata döner.'
-    : buy
-      ? 'Liste fiyatı; mağazalar daha fazlasını isteyebilir. Teklif aldıysanız yazın.'
-      : card.rent
-        ? `${num(card.rent.clouds)} firmanın ortası; en ucuzu ${usd(card.rent.low)}. Teklif aldıysanız yazın.`
-        : 'Baktığımız firmalarda kiralayan yok. Teklif aldıysanız yazın.';
+  cardPrice.small.textContent =
+    own[priceFor] !== undefined
+      ? 'Sizin fiyatınız. Silerseniz yayımlanan fiyata döner.'
+      : buy
+        ? 'Liste fiyatı; mağazalar daha fazlasını isteyebilir. Teklif aldıysanız yazın.'
+        : card.rent
+          ? `${num(card.rent.clouds)} firmanın ortası; en ucuzu ${usd(card.rent.low)}. Teklif aldıysanız yazın.`
+          : 'Baktığımız firmalarda kiralayan yok. Teklif aldıysanız yazın.';
   put(cardPrice.input, buy ? String(card.priceUsd) : card.rent ? String(card.rent.usual) : '');
+  // The proposal may have moved to another card because of a price: it is still listed.
+  const listed = view.cards.filter((c) => own[cardKey(c.id)] !== undefined);
+  ownPrices.hidden = listed.length === 0;
+  ownPrices.textContent = `Sizin yazdıklarınız: ${listed.map((c) => `${c.name} ${usd(own[cardKey(c.id)] as number)}`).join(', ')}.`;
   serverPrice.box.hidden = !buy;
   serverPrice.name.textContent = 'Bir sunucu, kartları hariç ($)';
   serverPrice.small.textContent = state.serverUsd === undefined ? 'Kabaca: kart belleğinin iki katı RAM’i olan bir makine. Sunucunuz varsa 0 yazın.' : 'Sizin fiyatınız. Silerseniz tahmine döner.';
-  put(serverPrice.input, String(Math.round(purchase.serversUsd / purchase.servers)));
+  const { serversUsd, servers } = view.shown.purchase;
+  put(serverPrice.input, String(Math.round(serversUsd / servers)));
 }
 const thinks = h('input', { type: 'checkbox', id: 'thinks', onchange: () => change({ thinks: thinks.checked }) });
 const reset = h('button', { type: 'button', class: 'link', onclick: () => change({ own: {}, thinks: undefined, pace: undefined, prices: START.prices, serverUsd: undefined }) }, 'Hepsini başa al');
@@ -168,6 +179,7 @@ show(
   h('label', { style: 'display:flex;gap:8px;align-items:center' }, thinks, h('span', { style: 'margin:0' }, 'Model cevaptan önce düşünsün')),
   h('p', { id: 'paceNote', class: 'small', hidden: true }),
   cardPrice.box,
+  ownPrices,
   serverPrice.box,
   reset,
 );
@@ -380,8 +392,8 @@ function draw(): void {
   if (shown) for (const s of [count, ownCount]) s.set(shown.cards);
   modeMore();
   assumptions(app.view.load);
-  cardPrice.box.hidden = !shown;
-  if (shown) prices(shown);
+  for (const x of [cardPrice.box, serverPrice.box, ownPrices]) x.hidden = !shown;
+  if (shown) prices(app.view as View & { shown: Shown });
   headline(ready());
   $('controls').hidden = !shown;
   back.hidden = !shown || (state.cards === undefined && state.card === undefined && state.mode !== 'own');

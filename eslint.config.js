@@ -15,4 +15,6 @@ export default tseslint.config(
       eqeqeq: ['error', 'smart'],
     },
   },
+  // The page's own scripts run in a browser.
+  { files: ['src/page/ui/**'], languageOptions: { globals: { ...globals.browser } } },
 );

@@ -42,7 +42,7 @@
   "scripts": {
     "plan": "node scripts/build.mjs --run --",
     "build": "node scripts/build.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.page.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -54,6 +54,7 @@
     "dev:measure": "node scripts/dev/measure.mjs",
     "dev:calibrate": "node scripts/dev/calibrate.mjs",
     "dev:report": "node scripts/dev/report.mjs",
+    "dev:kernels": "node scripts/dev/kernels.mjs",
     "dev:docs": "node scripts/dev/docs.mjs",
     "dev:update-compat": "node scripts/dev/update-compat.mjs",
     "dev:screenshots": "node scripts/dev/screenshots.mjs",
