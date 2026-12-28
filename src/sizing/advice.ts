@@ -166,4 +166,4 @@ export function curveOf(fleet: Fleet, l: Load, slower = SLOWER, points = 40): Cu
 export const useOf = (ways: readonly Rated[], cards: number, card: Pick<CardAnswer, 'perServer'>, l: Load): Fleet | undefined => bestUse(ways, cards, card.perServer, l);
 
 /** The way as the server described it, with what its memory holds. */
-export const partsOf = (card: CardAnswer, fleet: Fleet): CardWay => card.ways.find((w) => w.tp === fleet.way.tp && w.small === fleet.way.small) as CardWay;
+export const partsOf = (card: CardAnswer, fleet: Fleet): CardWay => card.ways.find((w) => w.tp === fleet.way.tp && w.cache === fleet.way.cache) as CardWay;

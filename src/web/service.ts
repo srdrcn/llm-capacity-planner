@@ -109,7 +109,7 @@ export function service({ env, fetch: get, platform, now = Date.now }: ServiceDe
       case '/api/model': {
         const id = url.searchParams.get('id')?.trim() ?? '';
         const [cards, engine] = await Promise.all([fromLive('cards', live.cards.get()), live.engine.get()]);
-        const r = await once<ModelResult>(`model ${id}`, () => modelAnswer(id, { sources, cards, engine, kernels: live.kernels(), files }));
+        const r = await once<ModelResult>(`model ${id}`, () => modelAnswer(id, { sources, cards, engine, kernels: live.kernels(), files, recipe: (names) => live.recipe(names) }));
         return r.ok ? { status: 200, body: r.answer } : { status: STATUS[r.problem], body: { problem: r.problem, error: r.detail } };
       }
       case '/api/status': {
@@ -160,7 +160,7 @@ export function service({ env, fetch: get, platform, now = Date.now }: ServiceDe
       }
     },
     async readAhead(say) {
-      const [models] = await Promise.allSettled([live.suggestions.get(), live.engine.get()]);
+      const [models] = await Promise.allSettled([live.suggestions.get(), live.engine.get(), live.recipe([])]);
       say(`suggestions: ${models.status === 'fulfilled' ? 'read' : String(models.reason)}`);
       if (models.status === 'rejected') return;
       // The models the page proposes, one at a time.

@@ -1,10 +1,10 @@
 /** The parts below the answer: why, growth, every card, other models, one's own data, the technical side. */
 import { costOf, curveOf, optionOf, ranked, type Service } from '../../sizing/advice';
 import type { CardAnswer, ModelAnswer } from '../../web/model';
-import { startCommand, testCommand } from '../command';
+import { startCommand, testCommand, type Test } from '../command';
 import { paceFrom, readPrinted, testOf } from '../measure';
 import { cardKey, MOST_PEOPLE, ownWithin, OWN_KEYS, within, type OwnKey, type State } from '../state';
-import { day, fast, FORMAT, gb, moment, modelLine, nameOf, NO_USAGE, num, obstacleText, percent, PROBLEM, range, reasonsOf, rough, TERMS, usageText, usd, whyNot, type Reason } from '../text';
+import { day, engineText, fast, FORMAT, gb, moment, modelLine, nameOf, NO_USAGE, num, obstacleText, percent, PROBLEM, range, reasonsOf, recipeText, rough, startText, TERMS, usageText, usd, whyNot, type Reason } from '../text';
 import { ownFrom, usageOf } from '../usage';
 import { countOf, growthOf, MONTH, viewOf, type Shown, type View } from '../view';
 import { Failure, type App, type Trouble } from './app';
@@ -103,7 +103,7 @@ function cardRow(app: Ready, card: CardAnswer): { row: HTMLElement; usable: bool
   };
   const { pay } = app.state;
   const each = pay === 'buy' ? `tanesi ${usd(card.priceUsd)}` : card.rent ? `saatte ${usd(card.rent.usual)}` : 'kiralayan bulunamadı';
-  const name = h('td', {}, h('button', { type: 'button', class: 'link', 'aria-current': chosen ? 'true' : undefined, onclick: pick }, card.name), h('small', {}, `${num(card.memoryGB)} GB · ${each}${app.state.prices[pay][cardKey(card.id)] === undefined ? '' : ' (sizin fiyatınız)'}${card.soldIn > 1 ? ` · ${num(card.soldIn)} kartlık sunucuyla satılır` : ''}${card.partial && count ? ' · az denenmiş yol' : ''}`));
+  const name = h('td', {}, h('button', { type: 'button', class: 'link', 'aria-current': chosen ? 'true' : undefined, onclick: pick }, card.name), h('small', {}, `${num(card.memoryGB)} GB · ${each}${app.state.prices[pay][cardKey(card.id)] === undefined ? '' : ' (sizin fiyatınız)'}${card.soldIn > 1 ? ` · ${num(card.soldIn)} kartlık sunucuyla satılır` : ''}${card.partial && count ? ' · az denenmiş yol' : ''}${card.tried?.own ? ' · vLLM ekibi denedi' : ''}`));
   if (count === undefined) {
     const least = Math.min(...ways.map((r) => r.way.tp));
     const why = card.blocked === 'engine' || card.blocked === 'unmeasured' ? { why: card.blocked } : ways.length === 0 ? ({ why: 'fit' } as const) : { why: (ways.find((r) => r.way.tp === least) as (typeof ways)[number]).likely.limit };
@@ -181,7 +181,7 @@ const models: Tab = {
     const s = app.suggestions;
     if (!s) return show(panel, h('p', { class: 'muted' }, 'Model listesine şu an ulaşılamıyor.'));
     const listed = (['small', 'medium', 'large'] as const).flatMap((size) => s.sizes[size].slice(0, perSize).map((m) => m.id));
-    const ids = [...new Set([app.state.model as string, ...listed])];
+    const ids = [...new Set([app.state.model as string, ...(app.answer.model.lighter ?? []).map((l) => l.id), ...listed])];
     const { shown, load } = app.view;
     const again = () => {
       if (panel.dataset.tab === 'modeller') models.draw(panel, app);
@@ -240,6 +240,9 @@ const OWN_NAMES: Record<OwnKey, string> = {
   answerSpread: 'Cevap uzunluklarının dağılımı',
 };
 
+const startOf = (app: Ready, shown: Shown & { service: Service }) => startCommand(app.answer.model, app.view.load, shown.service.fleet.way, shown.card.start);
+const commands = (app: Ready, shown: Shown & { service: Service }, test: Test) => `${startOf(app, shown)}\n${testCommand(app.answer.model, test)}`;
+
 const own: Tab = {
   id: 'verim',
   title: 'Kendi verim',
@@ -249,7 +252,7 @@ const own: Tab = {
     // Built once: what was typed stays while the rest of the page changes.
     if (panel.dataset.built === 'verim') {
       const command = panel.querySelector('#command');
-      if (command && shown && test) command.textContent = `${startCommand(app.answer.model, app.view.load, shown.service.fleet.way)}\n${testCommand(app.answer.model, test)}`;
+      if (command && shown && test) command.textContent = commands(app, shown, test);
       return;
     }
     panel.dataset.built = 'verim';
@@ -314,7 +317,7 @@ const own: Tab = {
       found,
       h('h3', {}, '2. Kartı bir saatliğine deneyebiliyorsanız'),
       h('p', {}, 'Almadan önce aynı kartı kiralayıp vLLM’in kendi hız testini çalıştırın. Önce ilk satırı, sunucu açılınca başka bir pencerede ikinciyi çalıştırın; yazdığı tabloyu aşağıya yapıştırın. Hesap bundan sonra sizin sunucunuzun gerçek hızıyla yapılır.'),
-      shown && test && h('pre', { id: 'command' }, `${startCommand(app.answer.model, app.view.load, shown.service.fleet.way)}\n${testCommand(app.answer.model, test)}`),
+      shown && test && h('pre', { id: 'command' }, commands(app, shown, test)),
       paste,
       h('p', { style: 'margin-top:8px' }, h('button', { type: 'button', class: 'chip', onclick: measured }, 'Ölçümü oku')),
       outcome,
@@ -327,14 +330,15 @@ const technical: Tab = {
   id: 'teknik',
   title: 'Teknik',
   draw(panel, app) {
-    const { answer, status, view } = app;
+    const { answer, status } = app;
     const { model } = answer;
     const shown = working(app);
     const way = shown?.service.fleet.way;
     const facts: [string, Child][] = [
       ['Model', [link(model.id, model.page), ` · ${modelLine(model)}. Bir kelime bunun ${rough(model.activeB)} milyar parametresinden geçer.`]],
       ['Dosyaları', `${num(model.filesGB, 1)} GB, ${FORMAT[model.format] ?? model.format}${model.maxTokens ? `; en çok ${num(model.maxTokens)} token okur` : ''}.${model.asked === model.id ? '' : nameOf(model.asked).toLowerCase() === nameOf(model.id).toLowerCase() ? ` Seçtiğiniz ${model.asked}, bu sitede ${model.id} adıyla duruyor.` : ` ${model.asked} yerine yayıncısının bu sürümü alındı.`}`],
-      ...(model.listed ? ([['Çalıştıran yazılım', `vLLM ${model.listed.version}; ${model.listed.known ? 'kendi listesine göre bu model türünü çalıştırıyor' : 'kendi listesinde bu model türü yok'}.${model.compatChecked ? '' : ' Bu tür çok yeni olduğu için karta özel kuralları henüz doğrulanmadı.'}`]] as [string, Child][]) : []),
+      ['Çalıştıran yazılım', engineText(model)],
+      ...(model.recipe ? ([['vLLM ekibinin denemesi', [link('Tarif sayfası', model.recipe.page), `. ${recipeText(model.recipe, app.view.shown.card)}`]]] as [string, Child][]) : []),
       ...(shown && way
         ? ([
             ['Kart', `${shown.card.name}, ${num(shown.card.memoryGB)} GB; bir sunucuda en çok ${num(shown.card.perServer)} tane; ${num(shown.card.powerW)} W. Süreler ${shown.card.measured?.own ? 'bu kartın kendi ölçümlerinden' : `${shown.card.measured?.name} ölçümlerinden oranlanarak`} alındı.`],
@@ -346,9 +350,9 @@ const technical: Tab = {
       panel,
       shown && way && [
         h('h3', { style: 'margin-top:0' }, 'Başlatma komutu'),
-        h('pre', {}, startCommand(model, view.load, way)),
-        h('p', {}, copyButton(startCommand(model, view.load, way))),
-        h('p', { class: 'small muted' }, `${shown.service.fleet.copies > 1 ? `Bu komut bir kopya içindir. ${num(shown.service.fleet.copies)} kopyanın her birini kendi kartlarında (CUDA_VISIBLE_DEVICES) ve kendi kapısında başlatın, önlerine bir yük dağıtıcı koyun. ` : ''}${model.hub === 'modelscope' ? 'Model ModelScope’tan indirilir; vLLM’i pip ile kurduysanız önce “pip install modelscope” gerekir. ' : ''}Bellek payını (--gpu-memory-utilization) vLLM 0.34 ve sonrası kendisi en iyi ayarlar; vermeyin.`),
+        h('pre', {}, startOf(app, shown)),
+        h('p', {}, copyButton(startOf(app, shown))),
+        h('p', { class: 'small muted' }, startText(model, shown.card, shown.service.fleet.copies)),
       ],
       h('h3', {}, 'Bu hesapta kullanılanlar'),
       h('dl', {}, facts.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
@@ -372,7 +376,7 @@ const technical: Tab = {
         h('dt', {}, 'Kartlar ve liste fiyatları'), h('dd', {}, link('@huggingface/tasks', 'https://www.npmjs.com/package/@huggingface/tasks'), ' paketi, ', link('Epoch AI', 'https://epoch.ai/data/machine-learning-hardware'), ' (CC BY 4.0) ve ', link('Wikipedia', 'https://en.wikipedia.org/wiki/List_of_Nvidia_graphics_processing_units'), ` (CC BY-SA 4.0)${status?.cards ? `; ${num(status.cards.count)} kart, son okuma ${moment(status.cards.readAt)}` : ''}.`),
         h('dt', {}, 'Kira'), h('dd', {}, link('GetDeploying', 'https://getdeploying.com/dataset/gpu-prices'), ' (CC BY 4.0): yüzden fazla firmanın yayımladığı, her gün yeniden okunan fiyatlar.'),
         h('dt', {}, 'Sunucu fiyatı'), h('dd', {}, 'Bunu yayımlayan bir kaynak yok; kural bizim: 8.000 $ ve kart belleğinin iki katı RAM (GB başına 50 $). 2026’da görülen sekiz tam sistem teklifinin en çok %16 uzağında kaldı.'),
-        status && [h('dt', {}, 'Hangi model hangi kartta çalışır'), h('dd', {}, `vLLM’in kodundan çıkarılmış kurallar: ${status.engine.checked} sürümü, ${day(status.engine.checkedOn)}.${status.engine.latest && status.engine.latest !== status.engine.checked ? ` Şu anki sürüm ${status.engine.latest}.` : ''}`)],
+        status && [h('dt', {}, 'Hangi model hangi kartta çalışır'), h('dd', {}, `vLLM’in kodundan çıkarılmış kurallar: ${status.engine.checked} sürümü, ${day(status.engine.checkedOn)}.${status.engine.latest && status.engine.latest !== status.engine.checked ? ` Şu anki sürüm ${status.engine.latest}.` : ''} Bir modelin tarifi varsa öne o geçer: `, link('vLLM Recipes', 'https://recipes.vllm.ai'), ' (Apache-2.0), vLLM ekibinin modeli hangi kartta kendisinin çalıştırdığını yazar; canlı okunur.')],
       ),
       h('h3', {}, 'Terimler'),
       h('dl', {}, TERMS.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),

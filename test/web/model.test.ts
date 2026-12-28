@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Card } from '../../src/web/cards';
 import type { Engine } from '../../src/web/live';
 import { hubOf, modelAnswer, readModel, thinksBy, type CardAnswer, type ModelAnswer, type ModelDeps } from '../../src/web/model';
+import type { Recipe, Word } from '../../src/web/recipe';
 import type { ModelSource } from '../../src/web/sources';
 import { configJson, qwenRepo, type FakeRepo } from '../cli/fixtures';
 import { catalogBuiltin, HUB as CATALOG } from '../helpers/catalog';
@@ -54,7 +55,7 @@ describe('modelAnswer', () => {
     // 8.19 billion values of two bytes, and what stays for 36 layers of 8 heads of 256 values.
     expect(one.weights).toBeCloseTo(16.38e9, -8);
     expect(one.room.groups).toEqual([{ window: null, perToken: Number((36 * 8 * 256 * 2).toPrecision(5)) }]);
-    expect(one).toMatchObject({ small: false, stepTokens: 8192, requests: 1024 });
+    expect(one).toMatchObject({ cache: 'bf16', stepTokens: 8192, requests: 1024 });
     // The likely room, and the least there may be.
     expect(one.least).toBeLessThan(one.room.total);
     // The three together are the memory the engine sees.
@@ -93,10 +94,10 @@ describe('modelAnswer', () => {
     const a = await answered('openai/gpt-oss-120b', deps(catalog()));
     expect(a.model).toMatchObject({ format: 'mxfp4', family: 'moe', compatChecked: true });
     expect(a.model.activeB).toBeLessThan(a.model.paramsB / 10);
-    const small = a.cards.filter((c) => c.ways.some((w) => w.small)).map((c) => c.name);
+    const small = a.cards.filter((c) => c.ways.some((w) => w.cache === 'fp8')).map((c) => c.name);
     expect(small).toContain('B200');
     const { ways } = on(a, 'B200');
-    const [whole, half] = [false, true].map((s) => ways.find((w) => w.tp === 1 && w.small === s)) as [CardAnswer['ways'][number], CardAnswer['ways'][number]];
+    const [whole, half] = ['bf16', 'fp8'].map((s) => ways.find((w) => w.tp === 1 && w.cache === s)) as [CardAnswer['ways'][number], CardAnswer['ways'][number]];
     const perToken = (w: typeof whole) => w.room.groups.reduce((x, g) => x + g.perToken, 0);
     expect(perToken(half)).toBe(perToken(whole) / 2);
   });
@@ -111,6 +112,71 @@ describe('modelAnswer', () => {
     expect(on(flash, 'B200').ways.length).toBeGreaterThan(0);
     // Its word tables wait in the server's memory.
     expect(flash.model.hostGB).toBeGreaterThan(50);
+  });
+});
+
+describe('what the engine’s team says of the model', () => {
+  /** A recipe that says the same of every card but the L40S. */
+  const recipe = (word: Partial<Word>, over: Partial<Recipe> = {}): ModelDeps['recipe'] => () => Promise.resolve({ id: 'lab/A', page: 'https://recipes.test/lab/A', exact: true, tried: ['H200'], checkpoints: [], on: (gpu) => ({ refused: false, env: [], args: [], ...(gpu.name === 'L40S' ? {} : word) }), ...over });
+  const own = { name: 'B200', own: true };
+  const cards = [cardNamed('L40S'), cardNamed('B200')];
+
+  it('goes over the rules where they ran it: no doubts, their way of keeping conversations, their settings', async () => {
+    const asked: (readonly string[])[] = [];
+    const says = recipe({ tried: own, cache: { format: 'nvfp4', keys: 1, args: ['--kv-cache-dtype nvfp4'] }, env: ['A=1'], args: ['--b'] }, { updated: '2026-12-23', from: '0.36.0' });
+    const a = await answered(Q, deps(sourceOf({ [Q]: qwenRepo(), [`${Q}-FP8`]: qwenRepo() }), { cards, recipe: (names) => (asked.push(names), says!(names)) }));
+    expect(asked).toEqual([[`${Q}-FP8`, Q]]);
+    expect(a.model.recipe).toEqual({ page: 'https://recipes.test/lab/A', tried: ['H200'], updated: '2026-12-23', from: '0.36.0' });
+    expect(a.model).not.toHaveProperty('lighter');
+    const b200 = on(a, 'B200');
+    expect(b200).toMatchObject({ tried: own, partial: false, notes: [], start: { env: ['A=1'], args: ['--b'], cache: { format: 'nvfp4', keys: 1, args: ['--kv-cache-dtype nvfp4'] } } });
+    const one = (cache: string) => b200.ways.find((w) => w.tp === 1 && w.cache === cache)!;
+    expect(one('nvfp4').room.groups[0]!.perToken / one('bf16').room.groups[0]!.perToken).toBeCloseTo(0.5625 / 2, 4);
+    // Its times are those of the usual cache.
+    expect(one('nvfp4').cost).toEqual(one('bf16').cost);
+    expect(on(a, 'L40S')).not.toHaveProperty('tried');
+    expect(on(a, 'L40S')).not.toHaveProperty('start');
+    expect(on(a, 'L40S').ways.some((w) => w.cache === 'nvfp4')).toBe(false);
+  });
+
+  it('DeepSeek V4.1 Flash on the L40S: the rules say no, whoever ran the very checkpoint there knows better', async () => {
+    const blocked = async (word: Partial<Word>, over: Partial<Recipe> = {}) => {
+      const r = recipe(word, over)!;
+      const sister = { ...cardNamed('L40S'), gpu: { ...cardNamed('L40S').gpu, name: 'L40S too' } };
+      return (await answered('deepseek-ai/DeepSeek-V4.1-Flash', deps(catalog(), { cards: [sister], recipe: r }))).cards[0];
+    };
+    expect(await blocked({})).toMatchObject({ blocked: 'engine' });
+    expect(await blocked({ tried: own }, { exact: false })).toMatchObject({ blocked: 'engine', tried: own });
+    const runs = await blocked({ tried: own });
+    expect(runs).toMatchObject({ partial: false, notes: [] });
+    expect(runs).not.toHaveProperty('blocked');
+    expect(runs?.ways.length).toBeGreaterThan(0);
+  });
+
+  it('settings alone, where it keeps conversations as usual', async () => {
+    const start = async (word: Partial<Word>) => on(await answered(Q, deps(sourceOf({ [Q]: qwenRepo() }), { cards, recipe: recipe(word) })), 'B200').start;
+    expect(await start({ args: ['--b'] })).toEqual({ env: [], args: ['--b'] });
+    expect(await start({ env: ['A=1'] })).toEqual({ env: ['A=1'], args: [] });
+    expect(await start({})).toBeUndefined();
+    // Of most models nothing is said.
+    const { model } = await answered(Q, deps(sourceOf({ [Q]: qwenRepo() }), { cards, recipe: () => Promise.resolve(undefined) }));
+    expect(model).not.toHaveProperty('recipe');
+    expect(model).not.toHaveProperty('lighter');
+  });
+
+  it('a card they saw it fail on is left out', async () => {
+    const a = await answered(Q, deps(sourceOf({ [Q]: qwenRepo() }), { cards, recipe: recipe({ refused: true }) }));
+    expect(on(a, 'B200')).toMatchObject({ blocked: 'engine', ways: [] });
+    expect(on(a, 'L40S').ways.length).toBeGreaterThan(0);
+  });
+
+  it('its checkpoints in fewer bits, one of each kind and two at most, where the site has them', async () => {
+    const checkpoints = [['lab/A-FP8', 'fp8'], ['lab/A-Q', 'int2'], ['x/A-NVFP4', 'nvfp4'], ['y/A-NVFP4', 'nvfp4'], ['gone/A-INT4', 'int4'], ['busy/A-INT8', 'int8'], ['z/A-MXFP4', 'mxfp4']].map(([id, format]) => ({ id, format })) as Recipe['checkpoints'];
+    const source = sourceOf({ [Q]: qwenRepo() }, { locate: (repo) => (repo.startsWith('busy') ? Promise.reject(new Error('busy')) : Promise.resolve(repo.startsWith('gone') || repo === `${Q}-FP8` ? undefined : repo.replace('x/', 'mirror/'))) });
+    const lighter = async (list: Recipe['checkpoints']) => (await answered(Q, deps(source, { cards, recipe: recipe({}, { checkpoints: list }) }))).model.lighter;
+    expect(await lighter(checkpoints)).toEqual([{ id: 'lab/A-FP8', format: 'fp8' }, { id: 'mirror/A-NVFP4', format: 'nvfp4' }]);
+    expect(await lighter(checkpoints.slice(2))).toEqual([{ id: 'mirror/A-NVFP4', format: 'nvfp4' }, { id: 'z/A-MXFP4', format: 'mxfp4' }]);
+    expect(await lighter([{ id: 'lab/A-BF16', format: 'bf16' }])).toBeUndefined();
   });
 });
 

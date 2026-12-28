@@ -4,6 +4,7 @@
  * cards follow by division. Each is worked out twice: as computed, and with the engine slower and the memory smaller
  * than computed, so that the answer can say how sure it is.
  */
+import { CACHE_BYTES, type CacheFormat } from '../model/vllm-kv';
 import { arrivalRate, BURST, type Load } from './load';
 import type { Engine } from './simulate';
 import { busy } from './steady';
@@ -13,8 +14,8 @@ export interface Way extends Engine {
   tp: number;
   /** Room for conversations when all that is uncertain goes against it. */
   least: number;
-  /** Conversations kept in half the memory (the engine's FP8 cache). */
-  small: boolean;
+  /** How conversations are stored. */
+  cache: CacheFormat;
 }
 
 /**
@@ -112,7 +113,7 @@ function fleetOf(r: Rated, copies: number, l: Load, perServer: number): Fleet {
 }
 
 /** The first is the better use of the same cards: more people for certain, then more people, then the engine's own settings, then fewer cards for a copy. */
-const better = (a: Fleet, b: Fleet) => b.sure - a.sure || b.likely - a.likely || Number(a.way.small) - Number(b.way.small) || a.way.tp - b.way.tp;
+const better = (a: Fleet, b: Fleet) => b.sure - a.sure || b.likely - a.likely || CACHE_BYTES[b.way.cache] - CACHE_BYTES[a.way.cache] || a.way.tp - b.way.tp;
 
 /** What `cards` cards do at best, `perServer` of them in a server; undefined when the model does not fit on them. */
 export function bestUse(ways: readonly Rated[], cards: number, perServer: number, l: Load): Fleet | undefined {

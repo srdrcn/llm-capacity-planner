@@ -20,25 +20,35 @@
  */
 import type { AttentionGroup, KvLayout } from './types';
 
+/** How conversations are stored (--kv-cache-dtype): the engine's usual BF16, FP8, or 4 bits with a scale for every 16 values. */
+export type CacheFormat = 'bf16' | 'fp8' | 'nvfp4';
+/** Bytes a value takes in each. */
+export const CACHE_BYTES: Record<CacheFormat, number> = { bf16: 2, fp8: 1, nvfp4: 0.5625 };
+/** Values of a latent that carry the position: FP8 even where the rest has 4 bits. */
+const POSITION = 64;
+
 /** KV head count on one GPU: tensor parallelism splits the heads, replicating them when there are fewer than GPUs. */
 export function kvHeadsPerGpu(kvHeads: number, tp: number): number {
   return Math.max(1, Math.floor(kvHeads / tp));
 }
 
-/** Bytes one token takes in one layer of the group on one GPU, at `elem` bytes per value. */
-export function tokenBytes(g: AttentionGroup, elem: number, tp: number, latent = false): number {
-  if (g.bytes) return g.bytes;
+/** Bytes one token takes in one layer of the group on one GPU, at `elem` bytes per value and `keys` per value of a search key. */
+export function tokenBytes(g: AttentionGroup, elem: number, tp: number, latent = false, keys = 2): number {
   const heads = latent ? g.kvHeads : kvHeadsPerGpu(g.kvHeads, tp);
-  const index = g.index ? kvHeadsPerGpu(g.index.heads, tp) * g.index.size * 2 : 0;
-  const entry = elem === 1 && g.fp8 ? g.fp8 : (g.keyLength + g.valueLength) * elem;
+  if (g.bytes) return heads * g.bytes;
+  const index = g.index ? kvHeadsPerGpu(g.index.heads, tp) * (g.index.bytes ?? g.index.size * keys) : 0;
+  let entry = (g.keyLength + g.valueLength) * elem;
+  if (g.fp8 && elem < 2) entry = elem < 1 ? (g.keyLength - POSITION) * elem + POSITION : g.fp8;
   return (heads * entry) / (g.every ?? 1) + index;
 }
 
 export const VLLM_BASE_BLOCK = 16;
 
 export interface VllmKvOptions {
-  /** Bytes per KV element (2 bf16/fp16, 1 fp8). */
+  /** Bytes per KV element (CACHE_BYTES). */
   elem: number;
+  /** Bytes per value of the search keys; 2 when left out. */
+  keys?: number;
   tp: number;
   /** max_num_batched_tokens: the sliding-window layers keep one step beyond the window. */
   batchedTokens: number;
@@ -89,7 +99,7 @@ const stateBlocksOf = (opts: VllmKvOptions) => (opts.prefixCaching === false ? 1
  * a 4-bit cache. Checked on three cards against vLLM 0.36 (Qwen4-35B-A3B): 10 rows for a request of 4,096 tokens.
  */
 function packedPlan(layout: KvLayout, stateBytes: number, opts: VllmKvOptions): VllmKvPlan {
-  const page = (elem: number, keys: boolean) => layout.groups.map(({ index, ...g }) => ({ layers: g.layers, bytes: tokenBytes({ ...g, ...(keys && index ? { index } : {}) }, elem, opts.tp, layout.latent) }));
+  const page = (elem: number, keys: boolean) => layout.groups.map(({ index, ...g }) => ({ layers: g.layers, bytes: tokenBytes({ ...g, ...(keys && index ? { index } : {}) }, elem, opts.tp, layout.latent, opts.keys) }));
   const widest = Math.max(...page(Math.ceil(opts.elem), false).map((g) => g.bytes));
   const step = blockStep(layout);
   const blockTokens = step * cdiv(stateBytes, step * widest);
@@ -119,11 +129,11 @@ function packedPlan(layout: KvLayout, stateBytes: number, opts: VllmKvOptions): 
 export function vllmKvPlan(layout: KvLayout, opts: VllmKvOptions): VllmKvPlan | undefined {
   const buckets: Bucket[] = [];
   for (const g of layout.groups) {
-    const perToken = tokenBytes(g, opts.elem, opts.tp, layout.latent);
+    const perToken = tokenBytes(g, opts.elem, opts.tp, layout.latent, opts.keys);
     const kind = g.window ? 'window' : 'full';
     const same = buckets.find((b) => b.kind === kind && b.perToken === perToken && b.window === g.window);
     if (same) same.layers += g.layers;
-    else buckets.push({ kind, layers: g.layers, perToken, blockTokens: VLLM_BASE_BLOCK, ...(g.window ? { window: g.window } : {}) });
+    else buckets.push({ kind, layers: g.layers, perToken, blockTokens: g.block ?? VLLM_BASE_BLOCK, ...(g.window ? { window: g.window } : {}) });
   }
   const rs = layout.recurrentState;
   if (layout.recurrentLayers > 0 && rs) {
@@ -133,16 +143,14 @@ export function vllmKvPlan(layout: KvLayout, opts: VllmKvOptions): VllmKvPlan | 
   }
   if (buckets.length === 0) return undefined;
 
-  // Uniform page: the widest attention spec sets it (16 tokens, or enough tokens to hold a state).
+  // Uniform page: the widest attention spec sets it (its first block, or enough tokens to hold a state).
   const attention = buckets.filter((b) => b.kind !== 'state');
   const widest = Math.max(...attention.map((b) => b.perToken), 0);
   const state = Math.max(...buckets.map((b) => b.stateBytes ?? 0));
   let pageBytes: number;
   if (widest === 0) pageBytes = state;
-  else {
-    const base = state > 0 ? alignUp(cdiv(state, widest), blockStep(layout)) : VLLM_BASE_BLOCK;
-    pageBytes = base * widest;
-  }
+  else if (state > 0) pageBytes = alignUp(cdiv(state, widest), blockStep(layout)) * widest;
+  else pageBytes = Math.max(...attention.map((b) => b.blockTokens * b.perToken));
   for (const b of attention) b.blockTokens = pageBytes / b.perToken;
 
   const counts = buckets.map((b) => b.layers);

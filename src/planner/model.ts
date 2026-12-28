@@ -81,8 +81,9 @@ export function speedShapeOf(config: unknown, m: Pick<PlannerModel, 'facts' | 'l
   const text = textConfigOf(top) ?? top;
   const names = [top.architectures, text.architectures].flatMap((a) => (Array.isArray(a) ? a.filter((n) => typeof n === 'string') : []));
   const block = (obj(text.quantization_config) ?? obj(top.quantization_config))?.weight_block_size;
+  const { loop } = m.shape;
   const out: SpeedShape = {
-    layers: m.shape.layers,
+    layers: m.shape.layers + (loop ? (loop.to - loop.from) * (loop.passes - 1) : 0),
     hidden: m.profile.hidden,
     heads: m.parallel.heads,
     inner: m.facts.feedForwardLength ?? 0,

@@ -8,12 +8,17 @@ export interface AttentionGroup {
   window?: number;
   /** Tokens one cached entry stands for (DeepSeek V4's compressed attention); 1 when left out. */
   every?: number;
-  /** What a sparse-attention layer caches beside each token to search by, always BF16: key heads and their size per token. */
-  index?: { heads: number; size: number };
+  /**
+   * What a sparse-attention layer caches beside each token to search by: key heads, their size per token, and the bytes of
+   * one where the engine keeps it in a format of its own whatever the cache's type (DeepSeek's: FP8 and a scale).
+   */
+  index?: { heads: number; size: number; bytes?: number };
   /** Bytes of one entry in the FP8 cache when it is more than a byte per value (DeepSeek's sparse attention: scales and plain position values). */
   fp8?: number;
-  /** Bytes per token of an entry with a format of its own (a compressor's FP32 sums), whatever the cache's type. */
+  /** Bytes per token and head of an entry with a format of its own (a compressor's FP32 sums), whatever the cache's type. */
   bytes?: number;
+  /** Tokens vLLM puts in one block of it at least, when not its usual 16. */
+  block?: number;
 }
 
 /**

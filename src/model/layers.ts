@@ -12,6 +12,7 @@ export interface LayerShape {
   index?: { heads: number; size: number };
   fp8?: number;
   bytes?: number;
+  block?: number;
 }
 
 /** Layers that cache the same things, counted together. */
@@ -19,8 +20,8 @@ export function groupLayers(shapes: LayerShape[]): AttentionGroup[] {
   const groups = new Map<string, AttentionGroup>();
   for (const s of shapes) {
     if (!s.attn) continue;
-    const { attn: _, recurrent: __, k, v, window, every, index, fp8, bytes, kvHeads } = s;
-    const shape = { kvHeads, keyLength: k, valueLength: v, ...(window ? { window } : {}), ...(every ? { every } : {}), ...(index ? { index } : {}), ...(fp8 ? { fp8 } : {}), ...(bytes ? { bytes } : {}) };
+    const { attn: _, recurrent: __, k, v, kvHeads, ...own } = s;
+    const shape = { kvHeads, keyLength: k, valueLength: v, ...own };
     const key = JSON.stringify(shape);
     const g = groups.get(key);
     if (g) g.layers++;

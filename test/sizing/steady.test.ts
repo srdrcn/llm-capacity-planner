@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { CacheFormat } from '../../src/model/vllm-kv';
 import { quantile } from '../../src/sizing/bench';
 import { drawn, promptLengths, randomFrom, usual, type Load, type Purpose } from '../../src/sizing/load';
 import { roomOf, simulate, type Engine } from '../../src/sizing/simulate';
@@ -51,17 +52,17 @@ function measured(e: Engine, l: Load, perSecond: number) {
 }
 
 describe('against the simulation, request by request', () => {
-  const cases: [Sample, string, number, boolean, Purpose][] = [
-    ['gpt-oss-120b', 'H100', 1, true, 'chat'],
-    ['gpt-oss-120b', 'H100', 2, true, 'code'],
-    ['gpt-oss-120b', 'RTX PRO 6000', 1, false, 'documents'],
-    ['qwen3.5-9b', 'L40S', 1, false, 'chat'],
-    ['qwen3.5-9b', 'RTX 5090', 1, false, 'documents'],
-    ['glm-5', 'B300', 4, true, 'chat'],
-    ['glm-5', 'B300', 8, true, 'code'],
+  const cases: [Sample, string, number, CacheFormat, Purpose][] = [
+    ['gpt-oss-120b', 'H100', 1, 'fp8', 'chat'],
+    ['gpt-oss-120b', 'H100', 2, 'fp8', 'code'],
+    ['gpt-oss-120b', 'RTX PRO 6000', 1, 'bf16', 'documents'],
+    ['qwen3.5-9b', 'L40S', 1, 'bf16', 'chat'],
+    ['qwen3.5-9b', 'RTX 5090', 1, 'bf16', 'documents'],
+    ['glm-5', 'B300', 4, 'fp8', 'chat'],
+    ['glm-5', 'B300', 8, 'fp8', 'code'],
   ];
-  const all = cases.flatMap(([model, card, tp, small, purpose]) => {
-    const [e, l] = [wayOf(model, card, tp, small), usual(purpose, 100, true)];
+  const all = cases.flatMap(([model, card, tp, cache, purpose]) => {
+    const [e, l] = [wayOf(model, card, tp, cache), usual(purpose, 100, true)];
     const most = limitOf(e, l);
     return [0.1, 0.4, 0.8, 1].map((share) => {
       const b = busy(e, l, most * share);

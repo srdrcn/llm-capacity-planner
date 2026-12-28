@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { factsFromHfConfig } from '../../src/model/hf-config';
 import type { LoadShape, TensorInfo } from '../../src/model/weights-exact';
 import { matricesOf, type MatrixModel } from '../../src/planner/matrices';
-import { speedShapeOf } from '../../src/planner/model';
+import { plannerModel, speedShapeOf } from '../../src/planner/model';
 import { catalogModel } from '../helpers/catalog';
 
 const t = (name: string, dtype: string, shape: number[]): TensorInfo => ({ name, dtype, shape });
@@ -96,6 +97,24 @@ describe('matricesOf', () => {
       expect(of(layers(['mlp.experts.0.down_proj', 'BF16', [8, 16]]), { experts: 1, perToken: 0 }).experts).toBeUndefined();
       expect(of([t('experts.down_proj', 'BF16', [4, 8, 16])], moe).experts).toMatchObject({ layers: 1 });
     });
+  });
+});
+
+describe('layers a token passes through several times', () => {
+  const loop = { from: 1, to: 2, passes: 3 };
+
+  it('count as often as it does, experts too', () => {
+    const tensors = layers(['self_attn.q_proj', 'BF16', [8, 8]], ['mlp.experts.0.down_proj', 'BF16', [8, 16]]);
+    const m = of(tensors, { experts: 1, perToken: 1 }, { loop });
+    expect(m.layers).toMatchObject([{ out: 8, count: 4 }]);
+    // The inner size is of one expert, however often it runs.
+    expect(m.experts).toEqual({ ...of(tensors, { experts: 1, perToken: 1 }).experts, layers: 4 });
+  });
+
+  it('in the number of layers of the speed too', () => {
+    const [facts, tensors] = [factsFromHfConfig({ hidden_size: 8, num_hidden_layers: 2 }), layers(['mlp.up_proj', 'BF16', [32, 8]])];
+    const speed = (s: Partial<LoadShape>) => speedShapeOf({}, plannerModel({}, facts, { ...shape, ...s }, tensors)).layers;
+    expect([speed({}), speed({ loop })]).toEqual([2, 4]);
   });
 });
 

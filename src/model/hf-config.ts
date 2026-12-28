@@ -1,8 +1,8 @@
 import { open } from 'node:fs/promises';
 import { AppError } from '../contract/errors';
 import { groupLayers, round3, type LayerShape } from './layers';
-import type { KvLayout, ModelFactsEx } from './types';
-import type { LoadShape } from './weights-exact';
+import type { AttentionGroup, KvLayout, ModelFactsEx } from './types';
+import { passesOf, type LoadShape } from './weights-exact';
 
 type Json = Record<string, unknown>;
 
@@ -71,6 +71,15 @@ function statefulLayers(c: Json, n: number): ((i: number) => boolean) | undefine
   return group ? (i) => (i + 1) % group !== 0 && i < n - (n % group) : undefined;
 }
 
+/** The part of the stack that is gone through several times: Inkling 2 gives its bounds, GLM-5.4 the layers before it and its own. */
+function loopOf(c: Json): LoadShape['loop'] {
+  const core = obj(c.loop_config);
+  const from = num(core?.core_start) ?? num(c.loop_prelude_layers) ?? 0;
+  const to = num(core?.core_end) ?? from + (num(c.loop_layers) ?? 0);
+  const passes = num(core?.num_passes) ?? num(c.loop_cycles) ?? 1;
+  return to > from && passes > 1 ? { from, to, passes } : undefined;
+}
+
 /** The first setting with such a name that is a number, or a list of them, one for each layer (Hunyuan, Ernie). */
 const named = (c: Json, name: RegExp): number | undefined =>
   Object.keys(c)
@@ -106,6 +115,7 @@ function layerKinds(c: Json, n: number, window: number | undefined): LayerKind[]
   const period = num(c.attn_layer_period);
   const interval = num(c.full_attention_interval);
   const swaPattern = num(c.sliding_window_pattern);
+  const local = list(c.local_layer_ids);
   const stateful = statefulLayers(c, n);
   const out: LayerKind[] = [];
   for (let i = 0; i < n; i++) {
@@ -116,6 +126,7 @@ function layerKinds(c: Json, n: number, window: number | undefined): LayerKind[]
     else if (interval) kind = (i + 1) % interval === 0 ? 'full' : 'recurrent';
     else if (stateful) kind = stateful(i) ? 'recurrent' : 'full';
     else if (window && swaPattern) kind = i % swaPattern < swaPattern - 1 ? 'sliding' : 'full';
+    else if (local) kind = local.includes(i) ? 'sliding' : 'full';
     out.push(kind);
   }
   return out;
@@ -155,6 +166,8 @@ const flagged = (v: unknown, i: number): boolean | undefined => (Array.isArray(v
 
 /** Bytes vLLM's fp8_ds_mla layout gives an entry of `size` values: 656 for 576, 584 for 512 (scales, position values in BF16). */
 const fp8Entry = (size: number) => size + 64 + (size > 512 ? 16 : 8);
+/** The search key of DeepSeek's sparse attention, one for `each` tokens: always FP8, with an FP32 scale for 128 values. */
+const dsaKey = (size: number, each: number): NonNullable<AttentionGroup['index']> => ({ heads: 1, size: size / each, bytes: (size + size / 32) / each });
 
 /**
  * Compressed attention (DeepSeek V4): compress_ratios says for each layer how many tokens one cached entry stands for (0:
@@ -168,7 +181,7 @@ function compressedKv(c: Json, ratios: number[], size: number): KvLayout {
   const shapes = ratios.flatMap((ratio, i) => {
     const out = [one({ k: size, window: num(c.sliding_window) ?? 128 })];
     if (ratio < 1) return out;
-    const index = (flagged(c.index_source_layer_ids, i) ?? ratio === searched) ? { index: { heads: 1, size: (num(c.index_head_dim) ?? 0) / ratio } } : {};
+    const index = (flagged(c.index_source_layer_ids, i) ?? ratio === searched) ? { index: dsaKey(num(c.index_head_dim) ?? 0, ratio) } : {};
     const source = flagged(c.kv_source_layer_ids, i);
     if (source !== false) out.push(one({ k: size, every: ratio, ...index }));
     else if ('index' in index) out.push(one({ k: 0, ...index }));
@@ -186,13 +199,25 @@ function searchKey(c: Json, i: number): LayerShape['index'] {
   const types = Array.isArray(c.indexer_types) ? c.indexer_types : undefined;
   const dsa = num(c.index_head_dim);
   // A "shared" layer searches with the result of the one before it.
-  if (dsa) return types && types[i] !== 'full' ? undefined : { heads: 1, size: dsa / (c.index_kpool_compress === true ? (num(c.index_kpool) ?? 1) : 1) };
+  if (dsa) return types && types[i] !== 'full' ? undefined : dsaKey(dsa, c.index_kpool_compress === true ? (num(c.index_kpool) ?? 1) : 1);
   const qsa = num(c.indexer_head_dim);
   if (qsa) return { heads: num(c.indexer_kv_heads) ?? 1, size: qsa / (num(c.indexer_compress_ratio) ?? 1) };
   const msa = obj(c.sparse_attention_config);
   const size = num(msa?.sparse_index_dim);
   if (!size || msa?.use_sparse_attention === false || (Array.isArray(msa?.sparse_attention_freq) && msa.sparse_attention_freq[i] === 0)) return undefined;
   return { heads: num(msa?.sparse_num_index_heads) ?? 1, size };
+}
+
+/**
+ * What Inkling's short convolutions keep: the last `sconv_kernel_size` keys, values and outputs of a layer's attention and
+ * feed-forward, in rows as wide as a power of two, always BF16. Its second generation keeps the outputs whole on every card.
+ */
+function shortConv(c: Json, hidden: number, heads: number, size: number): LayerShape | undefined {
+  const kernel = num(c.sconv_kernel_size);
+  if (!kernel || c.use_sconv === false) return undefined;
+  const row = 2 * 2 ** Math.ceil(Math.log2(2 * size + (2 * hidden) / heads));
+  const whole = num(c.n_layers_per_attn_res_block) !== undefined;
+  return { attn: true, recurrent: false, k: 0, v: 0, window: kernel, block: kernel, kvHeads: whole ? 1 : heads, bytes: whole ? heads * row : row };
 }
 
 /** Rows of its own a request of a hybrid model takes: a ring where search keys are summed up a few at a time, the word table's state. */
@@ -251,7 +276,7 @@ export function factsFromHfConfig(raw: unknown, opts: HfConfigFactsOptions = {})
   set('embeddingLength', hidden);
   set('headCount', heads);
   set('blockCount', layers);
-  set('contextLength', num(c.max_position_embeddings) ?? num(c.n_positions) ?? num(c.seq_length));
+  set('contextLength', num(c.max_position_embeddings) ?? num(c.n_positions) ?? num(c.seq_length) ?? num(c.model_max_length));
   const experts = expertsOf(c);
   set('expertCount', experts.count);
   set('expertUsedCount', experts.used);
@@ -274,25 +299,33 @@ export function factsFromHfConfig(raw: unknown, opts: HfConfigFactsOptions = {})
   // Gemma 4: the full-attention (global) layers have their own KV heads and head size.
   const globalKvHeads = lora ? undefined : num(c.num_global_key_value_heads);
   const globalHeadDim = lora ? undefined : num(c.global_head_dim);
+  // Inkling: the layers with a window have theirs.
+  const localKvHeads = num(c.swa_num_key_value_heads);
+  const localHeadDim = num(c.swa_head_dim);
 
   if (layers) {
-    const window = c.use_sliding_window === false ? undefined : (num(c.sliding_window) ?? num(c.attention_chunk_size));
+    const window = c.use_sliding_window === false ? undefined : (num(c.sliding_window) ?? num(c.sliding_window_size) ?? num(c.attention_chunk_size));
     const kinds = layerKinds(c, layers, window);
-    const shapes = kinds.map((kind, i): LayerShape => {
+    const loop = loopOf(c);
+    const conv = shortConv(c, hidden ?? 4096, kvHeads ?? 8, keyLength ?? 128);
+    // Every pass through a layer keeps keys and values of its own.
+    const shapes = kinds.flatMap((kind, i): LayerShape[] => {
       const index = kind === 'full' ? searchKey(c, i) : undefined;
-      return {
+      const [ownHeads, ownDim] = kind === 'full' ? [globalKvHeads, globalHeadDim] : [localKvHeads, localHeadDim];
+      const layer: LayerShape = {
         attn: kind === 'full' || kind === 'sliding',
-        kvHeads: (kind === 'full' ? globalKvHeads : undefined) ?? kvHeads ?? 8,
-        k: (kind === 'full' ? globalHeadDim : undefined) ?? keyLength ?? 128,
-        v: (kind === 'full' ? globalHeadDim : undefined) ?? valueLength ?? 128,
+        kvHeads: ownHeads ?? kvHeads ?? 8,
+        k: ownDim ?? keyLength ?? 128,
+        v: ownDim ?? valueLength ?? 128,
         ...(kind === 'sliding' && window ? { window } : {}),
         ...(index ? { index, ...(lora ? { fp8: fp8Entry(keyLength as number) } : {}) } : {}),
         recurrent: kind === 'recurrent',
       };
+      return Array.from({ length: passesOf(loop, i) }, () => (conv ? [layer, conv] : [layer])).flat();
     });
     const recurrentLayers = kinds.filter((k) => k === 'recurrent').length;
-    const swaLayers = shapes.filter((s) => s.attn && s.window !== undefined).length;
-    const attnLayers = shapes.filter((s) => s.attn).length;
+    const swaLayers = window ? kinds.filter((k) => k === 'sliding').length : 0;
+    const attnLayers = kinds.filter((k) => k === 'full' || k === 'sliding').length;
     const state = recurrentState(c, hidden ?? 4096);
     // vLLM keeps the convolution state in the model dtype and the SSM state in mamba_ssm_dtype when the config sets it.
     const modelBytes = DTYPE_SIZE[str(c.torch_dtype) ?? str(c.dtype) ?? ''] ?? 2;
@@ -350,6 +383,8 @@ export function loadShapeFromHfConfig(raw: unknown): LoadShape {
     tiedEmbeddings: (c.tie_word_embeddings ?? top.tie_word_embeddings) !== false,
     rope: ropeCaches(c, heads),
   };
+  const loop = loopOf(c);
+  if (loop) shape.loop = loop;
   if (heads) shape.heads = heads;
   const kv = kvHeadsOf(c) ?? heads;
   if (kv) shape.kvHeads = kv;

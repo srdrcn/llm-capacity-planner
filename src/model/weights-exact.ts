@@ -54,12 +54,17 @@ export interface LoadShape {
   kvHeads?: number;
   /** num_nextn_predict_layers (DeepSeek, GLM): extra layers after `layers`, loaded only for MTP. */
   mtpLayers: number;
+  /** Layers `from` up to `to` that every token passes through several times (Inkling 2, GLM-5.4). */
+  loop?: { from: number; to: number; passes: number };
   tiedEmbeddings: boolean;
   /** MLA: kv_lora_rank, qk_nope_head_dim, v_head_dim (for the absorbed bf16 copies of kv_b_proj). */
   mla?: { kvLoraRank: number; qkNope: number; vHead: number };
   /** The RoPE cos/sin caches vLLM keeps beside the weights: positions × rotary dims, one per distinct RoPE. */
   rope: { positions: number; rotaryDim: number }[];
 }
+
+/** How often a token passes through layer `i`. */
+export const passesOf = (loop: LoadShape['loop'], i: number): number => (loop && i >= loop.from && i < loop.to ? loop.passes : 1);
 
 export interface WeightsOptions {
   tp: number;

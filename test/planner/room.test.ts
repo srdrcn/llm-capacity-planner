@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { factsFromHfConfig } from '../../src/model/hf-config';
 import type { KvLayout, ModelFactsEx } from '../../src/model/types';
-import { vllmKvPlan } from '../../src/model/vllm-kv';
+import { CACHE_BYTES, vllmKvPlan } from '../../src/model/vllm-kv';
 import { cardRoom, conversationOf, limitsOn, type RoomModel } from '../../src/planner/room';
 
 const MIB = 1024 * 1024;
@@ -15,24 +15,21 @@ interface StartUps {
 }
 const seen = JSON.parse(readFileSync(path.join('test', 'fixtures', 'startups', 'vllm-0.36.json'), 'utf8')) as StartUps;
 
-/** A 4-bit value with its scale: 8 bytes and one more for 16 values. */
-const NVFP4 = 0.5625;
-
 /** The tokens vLLM would report, by the calculation: likely, and in the worst case it allows for. */
 function reported(card: string, repo: string): { likely: number; least: number } {
   const m = seen.models[repo] as StartUps['models'][string];
   const mib = seen.cards[card] as number;
   const { visionEncoder: _, ...facts } = factsFromHfConfig(m.config);
-  const layout = structuredClone(facts.kv as KvLayout);
-  for (const g of layout.groups) if (g.index && m.nvfp4Cache) g.index.size /= 2;
+  const layout = facts.kv as KvLayout;
   const gpu = { name: card, totalMiB: mib, cudaMiB: { min: mib - 520, max: mib - 300 } };
-  const elem = m.nvfp4Cache ? NVFP4 : 2;
+  // Where conversations are kept in 4 bits, their search keys are in FP8.
+  const [elem, keys] = m.nvfp4Cache ? [CACHE_BYTES.nvfp4, 1] : [CACHE_BYTES.bf16, 2];
   const limits = { ...limitsOn(gpu, 1), maxSeqs: 256 };
-  const room = cardRoom({ facts, layout, formatGapShare: m.gap[0], formatGapFixedMiB: m.gap[1] }, { perGpuBytes: m.weights, mlaAbsorbedBytes: { min: 0, max: 0 } }, gpu, { tp: 1, elem, limits });
+  const room = cardRoom({ facts, layout, formatGapShare: m.gap[0], formatGapFixedMiB: m.gap[1] }, { perGpuBytes: m.weights, mlaAbsorbedBytes: { min: 0, max: 0 } }, gpu, { tp: 1, elem, keys, limits });
   // vLLM's line counts the tokens a sliding-window layer still holds for the running steps in every request.
   const inFlight = 2 * limits.batchedTokens;
-  const plan = vllmKvPlan(layout, { elem, tp: 1, batchedTokens: inFlight, prefixCaching: false });
-  const windows = conversationOf(layout, elem, 1).groups.reduce((a, g) => a + (g.window ? g.perToken : 0), 0) * inFlight;
+  const plan = vllmKvPlan(layout, { elem, keys, tp: 1, batchedTokens: inFlight, prefixCaching: false });
+  const windows = conversationOf(layout, elem, 1, keys).groups.reduce((a, g) => a + (g.window ? g.perToken : 0), 0) * inFlight;
   const tokens = (bytes: number) => (plan?.concurrency(bytes + windows, 4096) as number) * 4096;
   return { likely: tokens(room.room?.total ?? 0), least: tokens(room.least) };
 }
@@ -58,13 +55,33 @@ describe('the memory left for conversations, against 25 start-ups of vLLM 0.36 (
   });
 
   it('Qwen4 keeps tokens, search keys and states in rows of one size: 10 of them for 4,096 tokens, as its three logs say', () => {
-    const { layout } = { layout: factsFromHfConfig(seen.models['Qwen/Qwen4-35B-A3B-FP8']?.config).kv as KvLayout };
-    for (const g of layout.groups) if (g.index) g.index.size /= 2;
-    const plan = vllmKvPlan(layout, { elem: NVFP4, tp: 1, batchedTokens: 8192, prefixCaching: false });
+    const layout = factsFromHfConfig(seen.models['Qwen/Qwen4-35B-A3B-FP8']?.config).kv as KvLayout;
+    const plan = vllmKvPlan(layout, { elem: CACHE_BYTES.nvfp4, keys: 1, tp: 1, batchedTokens: 8192, prefixCaching: false });
     expect(plan?.blocksPerRequest(4096)).toBe(10);
     const logs = seen.runs.filter(([, repo]) => repo.includes('Qwen4')).map(([, , tokens]) => (tokens / 4096) * 10);
     expect(logs.map((rows) => Math.round(rows))).toEqual([3229, 530, 4515]);
     for (const rows of logs) expect(Math.abs(rows - Math.round(rows))).toBeLessThan(0.003);
+  });
+});
+
+describe('DeepSeek’s sparse search', () => {
+  const gpu = { name: 'NVIDIA H200', totalMiB: 144_000, cudaMiB: { min: 143_400, max: 143_600 } };
+  const room = (index?: { heads: number; size: number; bytes?: number }, contextLength?: number) => {
+    const layout: KvLayout = { groups: [{ layers: 60, kvHeads: 1, keyLength: 576, valueLength: 0, ...(index ? { index } : {}) }], recurrentLayers: 0, recurrentBytesPerSeq: 0, latent: true };
+    return cardRoom({ facts: { embeddingLength: 4096, vocabSize: 150_000, blockCount: 60, ...(contextLength ? { contextLength } : {}) }, layout, formatGapShare: 0 }, { perGpuBytes: 90e9, mlaAbsorbedBytes: { min: 0, max: 0 } }, gpu, { tp: 8, elem: 2 });
+  };
+  const keys = { heads: 1, size: 128, bytes: 132 };
+
+  it('sets memory aside when the engine starts: for 40 prompts and the scores of every request', () => {
+    const [plain, searching, short] = [room(), room(keys), room(keys, 32_000)];
+    // 0.7 GiB for requests of 40,000 tokens, 1.75 for 200,000, and three quarters as much left free.
+    const more = (r: typeof plain) => (r.kept - plain.kept) / 2 ** 30;
+    expect(more(searching)).toBeGreaterThan((0.7 + 1.75) / 2);
+    expect(more(searching)).toBeLessThan((1.75 * (0.7 + 1.75)) / 2);
+    expect(more(short)).toBeLessThan(more(searching));
+    expect(plain.least - searching.least).toBeGreaterThan(1788 * 2 ** 20);
+    // Keys of the usual type are searched by other means.
+    expect(room({ heads: 1, size: 128 }).kept).toBe(plain.kept);
   });
 });
 

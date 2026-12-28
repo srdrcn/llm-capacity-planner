@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { kvLayoutOf } from '../../src/model/kv';
 import { factsFromHfConfig } from '../../src/model/hf-config';
 import type { KvLayout } from '../../src/model/types';
-import { tokenBytes, vllmKvPlan } from '../../src/model/vllm-kv';
+import { CACHE_BYTES, tokenBytes, vllmKvPlan } from '../../src/model/vllm-kv';
 
 const GiB = 1024 ** 3;
 const facts = (name: string) => factsFromHfConfig(JSON.parse(readFileSync(path.join('test', 'fixtures', 'hf', 'configs', `${name}.json`), 'utf8')));
@@ -57,6 +57,28 @@ describe('vLLM KV planner against real RTX 5090 logs (test/fixtures/rtx5090)', (
 });
 
 describe('vLLM KV planner: other layouts', () => {
+  it('Inkling: blocks of 4 tokens for the convolutions, which are as large as 16 of the others', () => {
+    const layout = (whole: boolean): KvLayout => ({
+      groups: [
+        { layers: 40, kvHeads: 8, keyLength: 128, valueLength: 128, window: 1024 },
+        { layers: 48, kvHeads: whole ? 1 : 8, keyLength: 0, valueLength: 0, window: 4, block: 4, bytes: whole ? 16_384 : 2048 },
+        { layers: 8, kvHeads: 8, keyLength: 128, valueLength: 128 },
+      ],
+      recurrentLayers: 0,
+      recurrentBytesPerSeq: 0,
+    });
+    const plan = vllmKvPlan(layout(true), { elem: 2, tp: 1, batchedTokens: 8192 });
+    expect(plan).toMatchObject({ pageBytes: 65_536, groupSize: 8, fixedBlocks: 0 });
+    expect(plan?.buckets.map((b) => [b.groups, b.blockTokens])).toEqual([
+      [5, 16],
+      [6, 4],
+      [1, 16],
+    ]);
+    // Divided over the cards or whole on each, the other caches' blocks grow to the convolutions' size.
+    expect(vllmKvPlan(layout(false), { elem: 2, tp: 4, batchedTokens: 8192 })?.pageBytes).toBe(16_384);
+    expect(vllmKvPlan(layout(true), { elem: 2, tp: 4, batchedTokens: 8192 })?.buckets.map((b) => b.blockTokens)).toEqual([64, 4, 64]);
+  });
+
   it('dense GQA: one group of every layer, blocks of 16', () => {
     const llama: KvLayout = { groups: [{ layers: 80, kvHeads: 8, keyLength: 128, valueLength: 128 }], recurrentLayers: 0, recurrentBytesPerSeq: 0 };
     const p = vllmKvPlan(llama, { elem: 2, tp: 4, batchedTokens: 2048 });
@@ -111,6 +133,20 @@ describe('tokenBytes', () => {
     expect(tokenBytes({ ...layer, fp8: 584 }, 1, 8, true)).toBe(584);
     expect(tokenBytes({ ...layer, fp8: 584 }, 2, 8, true)).toBe(1024);
     expect(tokenBytes({ ...layer, every: 4, index: { heads: 1, size: 32 } }, 2, 8, true)).toBe(1024 / 4 + 64);
+  });
+
+  it('a latent in 4 bits keeps its positions in FP8; the plain values of heads are 9 bytes for 16', () => {
+    // vLLM's nvfp4_ds_mla: 512 values of the latent and 64 of positions in 352 bytes.
+    expect(tokenBytes({ ...layer, keyLength: 576, fp8: 656 }, CACHE_BYTES.nvfp4, 8, true)).toBe(352);
+    expect(tokenBytes({ layers: 1, kvHeads: 4, keyLength: 128, valueLength: 128 }, CACHE_BYTES.nvfp4, 1)).toBe(4 * 144);
+  });
+
+  it('search keys take what they are told to, or what their own format takes', () => {
+    const keyed = { ...layer, index: { heads: 2, size: 128 } };
+    expect(tokenBytes(keyed, 2, 1)).toBe(1024 + 2 * 128 * 2);
+    expect(tokenBytes(keyed, 2, 1, false, 1)).toBe(1024 + 2 * 128);
+    // DeepSeek's are FP8 whatever is said.
+    expect(tokenBytes({ ...layer, index: { heads: 1, size: 128, bytes: 132 } }, 2, 1, false, 2)).toBe(1024 + 132);
   });
 
   it('sums kept in FP32 have their own size, whatever the cache; heads are split over the cards, at least one each', () => {

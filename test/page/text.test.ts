@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { START, paceOf, type State } from '../../src/page/state';
 import {
   day,
+  engineText,
   fast,
   gb,
   headlineOf,
@@ -21,9 +22,11 @@ import {
   PURPOSE,
   range,
   reasonsOf,
+  recipeText,
   rough,
   sceneOf,
   seconds,
+  startText,
   TERMS,
   tilesOf,
   usageText,
@@ -237,11 +240,72 @@ describe('notesOf', () => {
     expect(notes({}, 'gpt-oss-120b', unlisted(true))).not.toContain(unseen);
   });
 
+  it('what the engine’s team ran themselves needs no doubt, but may need a release that is not out yet', () => {
+    const recipe = { page: 'https://recipes.vllm.ai/a/b', tried: ['H200'] };
+    const listed = { version: '0.36.0', known: false };
+    const first = (over: Partial<ModelInfo>) => notes({}, 'gpt-oss-120b', model({ listed, recipe, ...over }))[0];
+    expect(first({})).not.toContain('listelemiyor');
+    expect(first({ recipe: { ...recipe, tried: [] } })).toContain('listelemiyor');
+    const wait = 'Bu model en az vLLM 0.37.0 istiyor, yayımlanan son sürüm ise 0.36.0: şimdilik vLLM’in geliştirme sürümü (nightly) gerekir.';
+    expect(first({ recipe: { ...recipe, from: '0.37.0' } })).toBe(wait);
+    for (const from of ['0.36.0', '0.9.2', '0.36']) expect(first({ recipe: { ...recipe, from } }), from).not.toContain('nightly');
+    expect(first({ listed: { version: '1.0', known: true }, recipe: { ...recipe, from: '1.0.1' } })).toContain('en az vLLM 1.0.1');
+    const { listed: _, ...unread } = answerOf('gpt-oss-120b').model;
+    expect(notes({}, 'gpt-oss-120b', (a) => ({ ...a, model: { ...unread, recipe, compatChecked: false } })).join()).not.toContain('bakamadık');
+  });
+
+  it('how conversations are kept, when not as usual', () => {
+    const four = (a: ModelAnswer): ModelAnswer => ({ ...a, cards: a.cards.map((c) => ({ ...c, ways: c.ways.map((w) => ({ ...w, cache: 'nvfp4' as const })) })) });
+    expect(notes({}, 'gpt-oss-120b', four)).toContain('Konuşmalar bellekte yaklaşık dörtte bir boyda (4 bit, NVFP4) tutuluyor; vLLM ekibi bu modeli böyle çalıştırıyor. Başlatma komutuna bunun ayarı eklendi.');
+    expect(notes({ card: 'h200', people: 3000 })).toContain('Konuşmalar bellekte yarı boyda (FP8) tutuluyor; cevaplardaki fark çoğu işte görülmez. Başlatma komutuna bunun ayarı eklendi.');
+  });
+
+  it('smaller versions of the model, where they may save a card', () => {
+    const lighter = model({ lighter: [{ id: 'a/b', format: 'nvfp4' }, { id: 'a/c', format: 'w3a8' }] });
+    const said = 'Aynı modelin daha az yer kaplayan sürümü de var (4 bit (NVFP4), w3a8): daha az kart isteyebilir, cevapları biraz değişebilir. “Modeller” bölümünde yan yana duruyorlar.';
+    expect(notes({ people: 1000 }, 'glm-5', lighter)).toContain(said);
+    expect(notes({ people: 50_000, card: 'h200', cards: 1 }, 'gpt-oss-120b', lighter)).toContain(said);
+    // One card is enough already.
+    expect(notes({}, 'gpt-oss-120b', lighter)).not.toContain(said);
+  });
+
   it('word tables in the server’s own memory, a speed that never holds for certain, and requests cut to what the model reads', () => {
     expect(notes({}, 'gpt-oss-120b', model({ hostGB: 42.4 }))).toContain('Modelin kelime tabloları kartta değil sunucunun kendi belleğinde durur: her kopya için yaklaşık 42 GB boş RAM gerekir.');
     expect(notes({ own: { tokS: 280 }, card: 'b200' })).toContain('Bu kartla, sayısı ne olursa olsun, kötü ihtimalde istenen hız tutmuyor.');
     expect(notes({ purpose: 'code' })).toContain('Model en çok 131.072 token okuyabiliyor; daha uzun istekler kısaltıldı.');
     expect(notes()).toHaveLength(1);
+  });
+});
+
+describe('the engine and its team', () => {
+  it('whether it runs the model, and from which release on', () => {
+    const listed = { version: '0.36.0', known: true };
+    const recipe = { page: 'https://recipes.vllm.ai/a/b', tried: ['H200'], from: '0.31.0' };
+    expect(engineText({ listed, recipe, compatChecked: true })).toBe('vLLM 0.36.0; kendi listesine göre bu model türünü çalıştırıyor. En az 0.31.0 sürümü gerekir.');
+    const doubt = 'Bu tür çok yeni olduğu için karta özel kuralları henüz doğrulanmadı.';
+    expect(engineText({ listed: { ...listed, known: false }, compatChecked: false })).toBe(`vLLM 0.36.0; kendi listesinde bu model türü yok. ${doubt}`);
+    expect(engineText({ recipe: { ...recipe, tried: [] }, compatChecked: false })).toBe(`En az 0.31.0 sürümü gerekir. ${doubt}`);
+    expect(engineText({ compatChecked: true })).toBe('vLLM; sürüm listesi şu an okunamıyor.');
+  });
+
+  it('where they ran it, seen from the card chosen', () => {
+    const recipe = { page: 'https://recipes.vllm.ai/a/b', tried: ['H200', 'B200'], updated: '2026-12-23' };
+    expect(recipeText(recipe, { name: 'H200', tried: { name: 'H200', own: true } })).toBe('Uçtan uca denedikleri: H200, B200. H200 bunlardan biri. Son güncelleme 23 Aralık 2026.');
+    expect(recipeText(recipe, { name: 'H100', tried: { name: 'H200', own: false } })).toContain(' H100, H200 ile aynı kuşaktan. ');
+    const { updated: _, ...undated } = recipe;
+    expect(recipeText(undated, { name: 'L40S' })).toBe('Uçtan uca denedikleri: H200, B200.');
+    expect(recipeText({ ...recipe, tried: [] }, { name: 'L40S' })).toBe('Modeli NVIDIA kartlarında uçtan uca denediklerini yazmıyorlar. Son güncelleme 23 Aralık 2026.');
+  });
+
+  it('what to know about the start command', () => {
+    const last = 'Bellek payını (--gpu-memory-utilization) vLLM 0.34 ve sonrası kendisi en iyi ayarlar; vermeyin.';
+    expect(startText({ hub: 'huggingface' }, {}, 1)).toBe(last);
+    const all = startText({ hub: 'modelscope' }, { start: { env: [], args: ['--tool-call-parser x', '--trust-remote-code'] } }, 3);
+    expect(all).toMatch(/^Bu komut bir kopya içindir\. 3 kopyanın her birini kendi kartlarında/);
+    expect(all).toContain('“pip install modelscope”');
+    expect(all).toContain('Sondaki ayarlar vLLM ekibinin bu model için yazdığı tariften geliyor. “--trust-remote-code” modelin yayıncısının yazdığı kodu da çalıştırır: yalnızca güvendiğiniz bir yayıncıysa kullanın.');
+    expect(all.endsWith(last)).toBe(true);
+    expect(startText({ hub: 'huggingface' }, { start: { env: ['A=1'], args: [] } }, 1)).toBe(last);
   });
 });
 

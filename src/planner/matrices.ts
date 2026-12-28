@@ -3,7 +3,7 @@
  * in one call, each with the way tensor parallelism splits it. Read from the names and shapes of the checkpoint's own
  * tensors, so a new model needs no entry anywhere.
  */
-import { tensorRole, type LoadShape, type TensorInfo } from '../model/weights-exact';
+import { passesOf, tensorRole, type LoadShape, type TensorInfo } from '../model/weights-exact';
 
 export type MatrixFormat = 'bf16' | 'fp8' | 'nvfp4' | 'mxfp4' | 'int4';
 
@@ -61,8 +61,9 @@ export interface MatrixModel {
 export function matricesOf(tensors: readonly TensorInfo[], shape: LoadShape, model: MatrixModel): Matrices {
   // Shared-exponent formats (MXFP4, MXFP8) keep an E8M0 scale beside the weight, some of them written as whole bytes (Kimi K3).
   const mx = new Set(tensors.flatMap((t) => (t.dtype === 'F8_E8M0' || (t.dtype === 'U8' && /scales?$/.test(t.name)) ? [t.name.replace(/\.(weight_)?scales?$/, '.weight'), t.name.replace(/\.weight_scale$/, '.weight_packed'), t.name.replace(/scales$/, 'blocks')] : [])));
-  const calls = new Map<string, Omit<Matrix, 'count'>>();
-  const expertLayers = new Set<string>();
+  const calls = new Map<string, Matrix>();
+  /** Layers with experts, and how often a token passes through each. */
+  const expertLayers = new Map<string, number>();
   let expertParams = 0;
   let expertFormat: MatrixFormat = 'bf16';
   let head: Matrices['head'];
@@ -71,6 +72,8 @@ export function matricesOf(tensors: readonly TensorInfo[], shape: LoadShape, mod
     const role = tensorRole(t.name, shape);
     if (role === 'mtp' || role === 'vision') continue;
     const [first = 1, last = 1] = [t.shape[0], t.shape.at(-1)];
+    const layer = LAYER_RE.exec(t.name)?.[0];
+    const passes = layer === undefined ? 1 : passesOf(shape.loop, Number(layer.slice(layer.lastIndexOf('.') + 1)));
     if (EMBED_RE.test(t.name)) embedding = { out: first, in: last };
     if (EMBED_RE.test(t.name) || SKIP_RE.test(t.name) || t.dtype === 'I64') continue;
     const fused = model.experts > 0 && t.shape.length === 3 && first === model.experts;
@@ -78,7 +81,7 @@ export function matricesOf(tensors: readonly TensorInfo[], shape: LoadShape, mod
       const f = formatOf(t, mx);
       expertParams += t.shape.length < 2 ? 0 : t.shape.reduce((a, b) => a * b, 1) * packed(t, f);
       if (f !== 'bf16') expertFormat = f;
-      expertLayers.add(LAYER_RE.exec(t.name)?.[0] ?? '');
+      expertLayers.set(layer ?? '', passes);
       continue;
     }
     if (t.shape.length !== 2) continue;
@@ -86,7 +89,7 @@ export function matricesOf(tensors: readonly TensorInfo[], shape: LoadShape, mod
     const base = t.name.replace(/\.(weight|weight_packed|qweight|blocks)$/, '');
     const name = base.slice(base.lastIndexOf('.') + 1);
     const columns = last * packed(t, format);
-    if (role === 'vocab' || (first === model.vocab && !LAYER_RE.test(t.name))) {
+    if (role === 'vocab' || (first === model.vocab && layer === undefined)) {
       head = { out: first, in: columns };
       continue;
     }
@@ -94,21 +97,21 @@ export function matricesOf(tensors: readonly TensorInfo[], shape: LoadShape, mod
     const key = `${base.slice(0, base.length - name.length)}${kind}`;
     const known = calls.get(key);
     if (known) known.out += first;
-    else calls.set(key, { split: ROW_RE.test(name) ? 'in' : WHOLE_RE.test(name) ? 'none' : 'out', out: first, in: columns, format, attention: /attn|attention|mixer/.test(t.name) });
+    else calls.set(key, { split: ROW_RE.test(name) ? 'in' : WHOLE_RE.test(name) ? 'none' : 'out', out: first, in: columns, format, attention: /attn|attention|mixer/.test(t.name), count: passes });
   }
   const merged = new Map<string, Matrix>();
-  for (const m of calls.values()) {
+  for (const { count, ...m } of calls.values()) {
     const key = JSON.stringify(m);
     const same = merged.get(key);
-    if (same) same.count++;
-    else merged.set(key, { ...m, count: 1 });
+    if (same) same.count += count;
+    else merged.set(key, { ...m, count });
   }
   head ??= shape.tiedEmbeddings ? embedding : undefined;
   return {
     layers: [...merged.values()],
     ...(head ? { head } : {}),
     ...(expertLayers.size > 0 && model.perToken > 0
-      ? { experts: { layers: expertLayers.size, count: model.experts, perToken: model.perToken, hidden: model.hidden, inner: expertParams / expertLayers.size / model.experts / (3 * model.hidden), format: expertFormat } }
+      ? { experts: { layers: [...expertLayers.values()].reduce((a, n) => a + n, 0), count: model.experts, perToken: model.perToken, hidden: model.hidden, inner: expertParams / expertLayers.size / model.experts / (3 * model.hidden), format: expertFormat } }
       : {}),
   };
 }

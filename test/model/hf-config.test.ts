@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { chatTemplateOf, factsFromHfConfig, quantFromHfConfig, safetensorsParamCount } from '../../src/model/hf-config';
+import { chatTemplateOf, factsFromHfConfig, loadShapeFromHfConfig, quantFromHfConfig, safetensorsParamCount } from '../../src/model/hf-config';
 import { writeSafetensors } from '../helpers/safetensors';
 import { tempDir } from '../helpers/safetensors';
 
@@ -207,7 +207,7 @@ describe('factsFromHfConfig', () => {
         { layers: 31, ...plain, every: 128 },
         { layers: 31, kvHeads: 1, keyLength: 1024, valueLength: 0, window: 128, bytes: 1024 * 4 },
         // The finer half searches: a key of 128 values for 4 tokens, and two groups being filled at a time.
-        { layers: 30, ...plain, every: 4, index: { heads: 1, size: 32 } },
+        { layers: 30, ...plain, every: 4, index: { heads: 1, size: 32, bytes: 33 } },
         { layers: 30, kvHeads: 1, keyLength: 2048, valueLength: 0, window: 8, bytes: 2048 * 4 },
       ]);
     });
@@ -215,9 +215,9 @@ describe('factsFromHfConfig', () => {
     it('DeepSeek V4.1 Flash: a few layers keep the entries for all, some a search key alone', () => {
       expect(factsFromHfConfig(settings('deepseek-ai__DeepSeek-V4.1-Flash')).kv?.groups).toEqual([
         { layers: 40, ...plain, window: 128 },
-        { layers: 3, ...plain, every: 2, index: { heads: 1, size: 64 } },
-        { layers: 1, ...plain, every: 1, index: { heads: 1, size: 128 } },
-        { layers: 4, kvHeads: 1, keyLength: 0, valueLength: 0, index: { heads: 1, size: 128 } },
+        { layers: 3, ...plain, every: 2, index: { heads: 1, size: 64, bytes: 66 } },
+        { layers: 1, ...plain, every: 1, index: { heads: 1, size: 128, bytes: 132 } },
+        { layers: 4, kvHeads: 1, keyLength: 0, valueLength: 0, index: { heads: 1, size: 128, bytes: 132 } },
       ]);
     });
 
@@ -226,7 +226,7 @@ describe('factsFromHfConfig', () => {
       expect(kv?.groups).toEqual([
         { layers: 2, ...plain, window: 128 },
         { layers: 1, ...plain, every: 1 },
-        { layers: 1, ...plain, every: 16, index: { heads: 1, size: 0 } },
+        { layers: 1, ...plain, every: 16, index: { heads: 1, size: 0, bytes: 0 } },
         { layers: 1, kvHeads: 1, keyLength: 2048, valueLength: 0, window: 32, bytes: 8192 },
       ]);
     });
@@ -234,7 +234,7 @@ describe('factsFromHfConfig', () => {
     it('search keys: GLM-5.3 in every fourth layer, MiniMax M3 where it searches, none where it is switched off', () => {
       const glm = factsFromHfConfig(settings('zai-org__GLM-5.3')).kv?.groups;
       expect(glm?.map((g) => [g.layers, g.keyLength, g.index])).toEqual([
-        [21, 576, { heads: 1, size: 128 }],
+        [21, 576, { heads: 1, size: 128, bytes: 132 }],
         [57, 576, undefined],
       ]);
       const m3 = settings('MiniMaxAI__MiniMax-M3');
@@ -246,11 +246,53 @@ describe('factsFromHfConfig', () => {
       const small = { num_hidden_layers: 4, num_attention_heads: 8, head_dim: 64 };
       expect(searched({ ...small, sparse_attention_config: { use_sparse_attention: false, sparse_index_dim: 32 } })).toEqual([[4, undefined]]);
       expect(searched({ ...small, sparse_attention_config: { sparse_index_dim: 32 } })).toEqual([[4, { heads: 1, size: 32 }]]);
-      // DeepSeek V3.2 searches in every layer; keys summed up or not; Qwen4's with one head unless it says more.
-      expect(searched({ ...small, index_head_dim: 128 })).toEqual([[4, { heads: 1, size: 128 }]]);
-      expect(searched({ ...small, index_head_dim: 128, index_kpool_compress: true })).toEqual([[4, { heads: 1, size: 128 }]]);
-      expect(searched({ ...small, index_head_dim: 128, index_kpool_compress: true, index_kpool: 4 })).toEqual([[4, { heads: 1, size: 32 }]]);
+      // DeepSeek V3.2 searches in every layer; keys summed up or not, 128 values of FP8 and a scale; Qwen4's with one head unless it says more.
+      expect(searched({ ...small, index_head_dim: 128 })).toEqual([[4, { heads: 1, size: 128, bytes: 132 }]]);
+      expect(searched({ ...small, index_head_dim: 128, index_kpool_compress: true })).toEqual([[4, { heads: 1, size: 128, bytes: 132 }]]);
+      expect(searched({ ...small, index_head_dim: 128, index_kpool_compress: true, index_kpool: 4 })).toEqual([[4, { heads: 1, size: 32, bytes: 33 }]]);
       expect(searched({ ...small, indexer_head_dim: 128 })).toEqual([[4, { heads: 1, size: 128 }]]);
+    });
+  });
+
+  describe('Inkling: windows and short convolutions, layers a token passes through several times', () => {
+    // The settings of Inkling 2 Mini that say what is kept, as published.
+    const locals = [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22];
+    const mini = { model_max_length: 1_048_576, hidden_size: 2304, num_hidden_layers: 24, num_attention_heads: 24, num_key_value_heads: 8, head_dim: 128, local_layer_ids: locals, sconv_kernel_size: 4, swa_head_dim: 128, swa_num_key_value_heads: 8, sliding_window_size: 1024, n_layers_per_attn_res_block: 6 };
+    const loop_config = { core_start: 6, core_end: 18, num_passes: 3, gate_rank: 64, is_varloop: false };
+    const layers = (c: Record<string, unknown>) => factsFromHfConfig({ text_config: c }).kv?.groups;
+
+    it('Inkling 2 Mini: 48 passes through 24 layers, each with keys, values and a convolution of its own', () => {
+      const facts = factsFromHfConfig({ text_config: { ...mini, loop_config } });
+      expect(facts.kv?.groups).toEqual([
+        { layers: 40, kvHeads: 8, keyLength: 128, valueLength: 128, window: 1024 },
+        // Two of 128 and two of 288 for a head, in 1024 values of BF16; whole on every card.
+        { layers: 48, kvHeads: 1, keyLength: 0, valueLength: 0, window: 4, block: 4, bytes: 8 * 1024 * 2 },
+        { layers: 8, kvHeads: 8, keyLength: 128, valueLength: 128 },
+      ]);
+      // What it says of the model itself stays.
+      expect(facts).toMatchObject({ blockCount: 24, contextLength: 1_048_576, slidingWindow: 1024, slidingWindowLayers: 20, fullAttentionLayers: 4 });
+      expect(loadShapeFromHfConfig({ text_config: { ...mini, loop_config } }).loop).toEqual({ from: 6, to: 18, passes: 3 });
+      expect(loadShapeFromHfConfig({ text_config: mini })).not.toHaveProperty('loop');
+      expect(layers(mini)?.map((g) => g.layers)).toEqual([20, 24, 4]);
+    });
+
+    it('the first Inkling splits its convolutions over the cards, and gives layers with a window heads of their own', () => {
+      const { n_layers_per_attn_res_block: _, ...first } = { ...mini, hidden_size: 6144, num_attention_heads: 64, swa_num_key_value_heads: 16, sliding_window_size: 512 };
+      expect(layers(first)).toEqual([
+        { layers: 20, kvHeads: 16, keyLength: 128, valueLength: 128, window: 512 },
+        { layers: 24, kvHeads: 8, keyLength: 0, valueLength: 0, window: 4, block: 4, bytes: 2048 * 2 },
+        { layers: 4, kvHeads: 8, keyLength: 128, valueLength: 128 },
+      ]);
+      expect(layers({ ...first, use_sconv: false })?.map((g) => g.layers)).toEqual([20, 4]);
+      // Sizes left out: 4096 wide, 8 heads of 128.
+      expect(layers({ num_hidden_layers: 1, sconv_kernel_size: 4 })?.[1]).toMatchObject({ kvHeads: 8, bytes: 2048 * 2 });
+    });
+
+    it('GLM-5.4: 26 layers, then 28 twice, then 24', () => {
+      const glm = { num_hidden_layers: 78, num_attention_heads: 64, kv_lora_rank: 512, loop_prelude_layers: 26, loop_layers: 28, loop_coda_layers: 24, loop_cycles: 2 };
+      expect(loadShapeFromHfConfig({ text_config: glm }).loop).toEqual({ from: 26, to: 54, passes: 2 });
+      expect(layers(glm)).toEqual([{ layers: 106, kvHeads: 1, keyLength: 576, valueLength: 0 }]);
+      expect(layers({ ...glm, loop_cycles: 1 })).toMatchObject([{ layers: 78 }]);
     });
   });
 

@@ -36,12 +36,17 @@ describe('the visitor’s own measurement', () => {
   it('the commands that start a copy and test it, loading the model from where it was read', () => {
     const hf = { id: 'a/b', hub: 'huggingface' as const };
     const t = { prompt: 3600, answer: 500, clients: 32, requests: 128 };
-    expect(startCommand(hf, { longest: 40_000 }, { tp: 1, small: false })).toBe('vllm serve a/b --max-model-len 40000');
-    expect(startCommand(hf, { longest: 131_072 }, { tp: 4, small: true })).toBe('vllm serve a/b --tensor-parallel-size 4 --max-model-len 131072 --kv-cache-dtype fp8');
+    expect(startCommand(hf, { longest: 40_000 }, { tp: 1, cache: 'bf16' })).toBe('vllm serve a/b --max-model-len 40000');
+    expect(startCommand(hf, { longest: 131_072 }, { tp: 4, cache: 'fp8' })).toBe('vllm serve a/b --tensor-parallel-size 4 --max-model-len 131072 --kv-cache-dtype fp8');
     expect(testCommand(hf, t)).toBe('vllm bench serve --model a/b --dataset-name random --random-input-len 3600 --random-output-len 500 --max-concurrency 32 --num-prompts 128 --ignore-eos');
+    // What the engine's team adds on the card: their word for a cache of this format, not for another.
+    const start = { env: ['VLLM_ENGINE_READY_TIMEOUT_S=3600'], args: ['--tool-call-parser x'], cache: { format: 'nvfp4' as const, keys: 1, args: ['--kv-cache-dtype nvfp4', '--attention-config.indexer_kv_dtype fp8'] } };
+    expect(startCommand(hf, { longest: 40_000 }, { tp: 1, cache: 'nvfp4' }, start)).toBe('VLLM_ENGINE_READY_TIMEOUT_S=3600 vllm serve a/b --max-model-len 40000 --kv-cache-dtype nvfp4 --attention-config.indexer_kv_dtype fp8 --tool-call-parser x');
+    expect(startCommand(hf, { longest: 40_000 }, { tp: 1, cache: 'fp8' }, start)).toContain('--max-model-len 40000 --kv-cache-dtype fp8 --tool-call-parser x');
     // vLLM looks at Hugging Face unless told otherwise.
     const ms = { ...hf, hub: 'modelscope' as const };
-    expect(startCommand(ms, { longest: 40_000 }, { tp: 1, small: false })).toBe('VLLM_USE_MODELSCOPE=True vllm serve a/b --max-model-len 40000');
+    expect(startCommand(ms, { longest: 40_000 }, { tp: 1, cache: 'bf16' })).toBe('VLLM_USE_MODELSCOPE=True vllm serve a/b --max-model-len 40000');
+    expect(startCommand(ms, { longest: 40_000 }, { tp: 1, cache: 'bf16' }, start)).toMatch(/^VLLM_ENGINE_READY_TIMEOUT_S=3600 VLLM_USE_MODELSCOPE=True vllm serve a\/b --max-model-len 40000 --tool-call-parser x$/);
     expect(testCommand(ms, t)).toMatch(/^VLLM_USE_MODELSCOPE=True vllm bench serve --model a\/b /);
   });
 

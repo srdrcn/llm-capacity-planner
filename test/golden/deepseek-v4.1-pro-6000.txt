@@ -35,27 +35,27 @@ that layout serves.
 Every layout:
   Layout                                             Verdict         Memory per GPU                      Users     Users
                                                                      (GiB)                        (guaranteed)  (likely)
-  8× RTX PRO 6000 Server (1 model on 8)              fits            45.4 (40.6–50.3) of 94.9               90       120
+  8× RTX PRO 6000 Server (1 model on 8)              fits            45.4 (40.6–50.2) of 94.9               90       120
   8× RTX PRO 6000 Server (split in 2 stages of 4)    fits            45.9 (41.0–50.8) of 94.9               70       130
-  8× RTX PRO 6000 Server (split in 4 stages of 2)    fits            46.7 (41.8–51.6) of 94.9               40       120
-  8× RTX PRO 6000 WS (2 copies × 4)                  fits, too slow  82.6 (75.5–89.7) of 95.6                0         0
-  8× RTX PRO 6000 Max-Q (2 copies × 4)               at the limit    82.6 (75.5–89.7) of 94.9                0         0
-  8× RTX PRO 6000 Server (2 copies × 4)              at the limit    82.6 (75.5–89.7) of 94.9                0         0
+  8× RTX PRO 6000 Server (split in 4 stages of 2)    fits            46.7 (41.7–51.6) of 94.9               40       120
+  8× RTX PRO 6000 WS (2 copies × 4)                  fits, too slow  82.6 (75.5–89.6) of 95.6                0         0
+  8× RTX PRO 6000 Max-Q (2 copies × 4)               at the limit    82.6 (75.5–89.6) of 94.9                0         0
+  8× RTX PRO 6000 Server (2 copies × 4)              at the limit    82.6 (75.5–89.6) of 94.9                0         0
   8× RTX PRO 6000 WS (2 copies × 2 stages of 2)      at the limit    83.6 (76.3–90.8) of 95.6                0         0
   8× RTX PRO 6000 Max-Q (2 copies × 2 stages of 2)   at the limit    83.6 (76.3–90.8) of 94.9                0         0
   8× RTX PRO 6000 Server (2 copies × 2 stages of 2)  at the limit    83.6 (76.3–90.8) of 94.9                0         0
   8× RTX PRO 6000 WS (2 copies × 4 stages)           at the limit    85.0 (77.8–92.1) of 95.6                0         0
   8× RTX PRO 6000 Max-Q (2 copies × 4 stages)        at the limit    85.0 (77.8–92.1) of 94.9                0         0
   8× RTX PRO 6000 Server (2 copies × 4 stages)       at the limit    85.0 (77.8–92.1) of 94.9                0         0
-  8× RTX PRO 6000 WS (4 copies × 2)                  does not fit    156.9 (145.3–168.5) of 95.6
-  8× RTX PRO 6000 Max-Q (4 copies × 2)               does not fit    156.9 (145.3–168.5) of 94.9
-  8× RTX PRO 6000 Server (4 copies × 2)              does not fit    156.9 (145.3–168.5) of 94.9
+  8× RTX PRO 6000 WS (4 copies × 2)                  does not fit    156.9 (145.2–168.5) of 95.6
+  8× RTX PRO 6000 Max-Q (4 copies × 2)               does not fit    156.9 (145.2–168.5) of 94.9
+  8× RTX PRO 6000 Server (4 copies × 2)              does not fit    156.9 (145.2–168.5) of 94.9
   8× RTX PRO 6000 WS (4 copies × 2 stages)           does not fit    158.6 (146.9–170.3) of 95.6
   8× RTX PRO 6000 Max-Q (4 copies × 2 stages)        does not fit    158.6 (146.9–170.3) of 94.9
   8× RTX PRO 6000 Server (4 copies × 2 stages)       does not fit    158.6 (146.9–170.3) of 94.9
-  8× RTX PRO 6000 WS (8 copies × 1)                  does not fit    305.3 (284.7–325.8) of 95.6
-  8× RTX PRO 6000 Max-Q (8 copies × 1)               does not fit    305.3 (284.7–325.8) of 94.9
-  8× RTX PRO 6000 Server (8 copies × 1)              does not fit    305.3 (284.7–325.8) of 94.9
+  8× RTX PRO 6000 WS (8 copies × 1)                  does not fit    305.2 (284.6–325.8) of 95.6
+  8× RTX PRO 6000 Max-Q (8 copies × 1)               does not fit    305.2 (284.6–325.8) of 94.9
+  8× RTX PRO 6000 Server (8 copies × 1)              does not fit    305.2 (284.6–325.8) of 94.9
 
 (1) the memory left after the model holds no full-length request with its safety margin, even with 4 GPUs in one server
 (2) TP 4 over PCIe (no NVLink): all-reduces slower than over NVLink
@@ -85,7 +85,7 @@ Weights: exact as the sum of the tensors; for MXFP4 × MoE vLLM measured up to +
 Multimodal model: with --text-only (vLLM --language-model-only) the vision encoder is not loaded.
 
 Details — 8× RTX PRO 6000 WS (2 copies × 4), one request of 32k tokens:
-  memory per GPU            82.6 GiB (75.5 to 89.7 GiB, ±8.6%) of 95.6 GiB
+  memory per GPU            82.6 GiB (75.5 to 89.6 GiB, ±8.6%) of 95.6 GiB
                             estimated (±8.6%, the fixed costs are a range)
     weights                 69.9 GiB
                             exact (sum of the loaded tensors; the engine measured up to +13% for this format: counted in
@@ -97,7 +97,7 @@ Details — 8× RTX PRO 6000 WS (2 copies × 4), one request of 32k tokens:
                             the engine's share (--gpu-memory-utilization × the CUDA memory), all of it reserved, plus
                             what the process keeps outside it (CUDA context, communication buffers); what the share
                             leaves after the weights and fixed costs is KV cache
-  margin                    5.8 GiB (0.0 to 11.5 GiB, ±99%)
+  margin                    5.8 GiB (0.1 to 11.6 GiB, ±99%)
   engine                    starts, with warnings: TP 4 over PCIe (no NVLink): all-reduces slower than over NVLink;
                             engine support on this card not verified: Dense MLA with fp8 KV runs on TRITON_MLA. In June
                             2026 its decode kernel asked for 102400 B of shared memory on RTX PRO 6000 against a limit
@@ -132,5 +132,5 @@ Memory as the engine counts it (worst–best case):
   fixed costs in total                5.3–19.5 GiB
   room for the KV cache               0.3–11.8 GiB
   KV cache of one 32k request         0.3 GiB
-  requests at the full context        1–42
-  margin after one request            0.0–11.5 GiB
+  requests at the full context        1–46
+  margin after one request            0.1–11.6 GiB

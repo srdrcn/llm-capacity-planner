@@ -1,5 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import type { CacheFormat } from '../../src/model/vllm-kv';
 import { usual, type Load } from '../../src/sizing/load';
 import { badCase, bestUse, capacity, fewest, paced, rated, SLOWER, verdictOf, type Rated } from '../../src/sizing/size';
 import { busy } from '../../src/sizing/steady';
@@ -57,7 +58,7 @@ describe('paced', () => {
 
 describe('bestUse', () => {
   const l = chat(100);
-  const made = (tp: number, sure: number, likely = sure, small = false): Rated => ({ way: { ...wayOf('gpt-oss-120b', 'H100'), tp, small }, sure: { perSecond: sure, limit: 'speed' }, likely: { perSecond: likely, limit: 'speed' } });
+  const made = (tp: number, sure: number, likely = sure, cache: CacheFormat = 'bf16'): Rated => ({ way: { ...wayOf('gpt-oss-120b', 'H100'), tp, cache }, sure: { perSecond: sure, limit: 'speed' }, likely: { perSecond: likely, limit: 'speed' } });
 
   it('copies stay within a server', () => {
     const at = (cards: number, perServer: number, tp: number) => bestUse([made(tp, 1)], cards, perServer, l);
@@ -74,7 +75,8 @@ describe('bestUse', () => {
     expect(best(made(1, 1), made(2, 3))).toMatchObject({ tp: 2 });
     expect(best(made(1, 1, 5), made(2, 2.1, 2.1))).toMatchObject({ tp: 2 });
     expect(best(made(1, 1, 1), made(2, 2, 3))).toMatchObject({ tp: 2 });
-    expect(best(made(1, 1, 1, true), made(2, 2, 2))).toMatchObject({ tp: 2, small: false });
+    expect(best(made(1, 1, 1, 'fp8'), made(2, 2, 2))).toMatchObject({ tp: 2, cache: 'bf16' });
+    expect(best(made(1, 1, 1, 'nvfp4'), made(1, 1, 1, 'fp8'))).toMatchObject({ cache: 'fp8' });
     expect(best(made(4, 4), made(1, 1), made(2, 2))).toMatchObject({ tp: 1 });
     expect(bestUse([made(1, 0, 0)], 8, 8, l)).toBeUndefined();
   });

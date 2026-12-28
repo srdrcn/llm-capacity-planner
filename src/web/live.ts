@@ -1,7 +1,7 @@
 /**
  * What the web service knows from outside, each kept for a while and read again by itself: the cards, the model
- * suggestions, the engine's latest release, NVIDIA's kernel measurements and how the calculation does against measured
- * servers. Only answers read live are kept, in memory: when one is too old and its source does not answer, the caller is
+ * suggestions, the engine's latest release and its team's recipes, NVIDIA's kernel measurements and how the calculation
+ * does against measured servers. Only answers read live are kept, in memory: when one is too old and its source does not answer, the caller is
  * told so instead of getting the old one. The last two are the calculation itself and its record, not facts about a
  * model or a card: the service starts with the ones it was built with, each with its date.
  */
@@ -13,6 +13,7 @@ import { quantile } from '../sizing/bench';
 import { bySite, measuredCases, missesOf, off, type Case, type Miss, type SiteMiss } from './check';
 import { suggest, type Suggestions } from './discover';
 import { hubOf } from './model';
+import { readRecipe, recipeList, type Recipe, type RecipeList } from './recipe';
 import type { ModelSource } from './sources';
 
 const HOUR = 60 * 60 * 1000;
@@ -62,6 +63,8 @@ export interface Live {
   suggestions: Refreshed<Suggestions>;
   /** The latest vLLM release; undefined when it could not be read. */
   engine: Refreshed<Engine | undefined>;
+  /** What the engine's team says of a model, by its names; undefined when it says nothing or cannot be asked. */
+  recipe(names: readonly string[]): Promise<Recipe | undefined>;
   /** The kernel measurements in use. */
   kernels(): Kernels;
   /** How far the calculation was from measured servers, site by site. */
@@ -92,6 +95,8 @@ const NO_WORSE = 1.1;
 /** `files` reads a source's model files (the server puts its cache in it). */
 export function liveData(get: typeof fetch, sources: readonly ModelSource[], files: (s: ModelSource) => typeof fetch, now: () => number = Date.now): Live {
   const cards = refreshed(() => liveCards(get), DAY, now);
+  // A site that gave nothing is asked again within the hour.
+  const recipes = refreshed<RecipeList | undefined>(() => recipeList(get).catch(() => undefined), (value) => (value ? DAY : HOUR), now);
   let kernels = kernelsJson as unknown as Kernels;
   let accuracy = accuracyJson as SiteMiss[];
 
@@ -122,10 +127,13 @@ export function liveData(get: typeof fetch, sources: readonly ModelSource[], fil
     suggestions: refreshed(() => suggest(sources, now()), 6 * HOUR, now),
     engine: refreshed(
       () => readEngine(get).catch(() => undefined),
-      // A site that gave nothing is asked again within the hour.
       (value) => (value?.kinds === undefined ? HOUR : DAY),
       now,
     ),
+    async recipe(names) {
+      const all = await recipes.get();
+      return all && readRecipe(get, all, names);
+    },
     kernels: () => kernels,
     accuracy: () => accuracy,
     async upkeep() {

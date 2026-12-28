@@ -4,6 +4,7 @@ import { PACKAGE_URL, readKernels, type Kernels } from '../../src/kernels/packag
 import { computed, FASTGPU, SPHERON, type Run, type SiteMiss } from '../../src/web/check';
 import { ENGINE_URL, kindsUrl, liveData, refreshed, type Live } from '../../src/web/live';
 import { hubOf, readModel, type ReadModel } from '../../src/web/model';
+import { RECIPES } from '../../src/web/recipe';
 import type { ModelSource } from '../../src/web/sources';
 import { qwenRepo } from '../cli/fixtures';
 import { cardNamed, KERNELS, outside, sourceOf, type Page } from '../helpers/live';
@@ -79,6 +80,23 @@ describe('cards, suggestions and the engine', () => {
     await live.engine.get();
     now += DAY - 1;
     expect(live.engine.peek()).toBeDefined();
+  });
+
+  it('what the engine’s team says of a model: their lists are kept a day, and asked for again within the hour when they could not be read', async () => {
+    let now = 0;
+    let open = false;
+    const seen: string[] = [];
+    const page = (body: unknown) => () => (open ? new Response(JSON.stringify(body)) : new Response('', { status: 503 }));
+    const live = liveData(outside({ [`${RECIPES}/models.json`]: page([{ hf_id: 'lab/A' }]), [`${RECIPES}/taxonomy.json`]: page({ hardware_profiles: { h100: { brand: 'NVIDIA', compute_arch: 'sm90' } } }), [`${RECIPES}/lab/A.json`]: page({ meta: { hardware: { h100: 'verified' } } }) }, seen), [listed], (s) => s.fetch, () => now);
+    expect(await live.recipe(['lab/A'])).toBeUndefined();
+    open = true;
+    now = HOUR - 1;
+    expect(await live.recipe(['lab/A'])).toBeUndefined();
+    now = HOUR;
+    expect(await live.recipe(['lab/A'])).toMatchObject({ id: 'lab/A', tried: ['h100'] });
+    now += DAY - 1;
+    expect(await live.recipe(['lab/B'])).toBeUndefined();
+    expect(seen.filter((u) => u.endsWith('/models.json'))).toHaveLength(2);
   });
 });
 

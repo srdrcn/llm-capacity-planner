@@ -178,7 +178,7 @@ describe('what people get', () => {
 
   it('what its memory holds', () => {
     const parts = partsOf(h100, fleet);
-    expect([parts.tp, parts.small]).toEqual([fleet.way.tp, fleet.way.small]);
+    expect([parts.tp, parts.cache]).toEqual([fleet.way.tp, fleet.way.cache]);
     expect(parts.weights + parts.kept + parts.room.total).toBeGreaterThan(80e9);
   });
 });

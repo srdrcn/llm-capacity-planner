@@ -11,6 +11,7 @@ import { stepCost, type SpeedShape } from '../kernels/cost';
 import { isCard, measuredFor, type Kernels } from '../kernels/package';
 import type { CardKernels } from '../kernels/tables';
 import { chatTemplateOf } from '../model/hf-config';
+import { CACHE_BYTES, type CacheFormat } from '../model/vllm-kv';
 import { weightsPerGpu, type WeightsPerGpu } from '../model/weights-exact';
 import { matrixRepo } from '../planner/compat';
 import { checkLayout } from '../planner/hardware';
@@ -20,6 +21,7 @@ import { cardRoom } from '../planner/room';
 import type { Way } from '../sizing/size';
 import type { Card } from './cards';
 import type { Engine } from './live';
+import type { Recipe, Word } from './recipe';
 import type { ModelSource } from './sources';
 
 export interface ModelInfo {
@@ -51,6 +53,10 @@ export interface ModelInfo {
   listed?: { version: string; known: boolean };
   /** The compatibility matrix has rules for this model. */
   compatChecked: boolean;
+  /** What the engine's team published about it: the page, the day of its last change, the first release it is for, where they ran it. */
+  recipe?: Pick<Recipe, 'page' | 'updated' | 'from' | 'tried'>;
+  /** Checkpoints of the same model that take less memory, on the same site. */
+  lighter?: { id: string; format: string }[];
 }
 
 /** One way to run the model on a card, and what the memory of each card holds, bytes. */
@@ -82,6 +88,10 @@ export interface CardAnswer {
   /** The engine runs the model there by a slower or less tried way (`notes`: its own words, in English). */
   partial: boolean;
   notes: string[];
+  /** The engine's team ran the model on this card (`own`), or on this one of its generation. */
+  tried?: Word['tried'];
+  /** What that team puts in the start command there: before it, after it, and for its way of keeping conversations. */
+  start?: Pick<Word, 'env' | 'args' | 'cache'>;
 }
 
 export interface ModelAnswer {
@@ -150,14 +160,17 @@ function short<T>(v: T): T {
 
 const MIB = 1024 * 1024;
 
-function cardAnswer(card: Card, m: ReadModel, weights: (tp: number) => WeightsPerGpu, kernels: readonly CardKernels[]): CardAnswer {
+function cardAnswer(card: Card, m: ReadModel, weights: (tp: number) => WeightsPerGpu, kernels: readonly CardKernels[], recipe: Recipe | undefined): CardAnswer {
   const { gpu } = card;
   const { planner } = m;
   const k = measuredFor(gpu, kernels);
   const own = k !== undefined && isCard(k.system, gpu.name);
   const perServer = Math.max(gpu.maxPerServer as number, own ? (k.perServer ?? 0) : 0);
   const engine = (kvCache: 'auto' | 'fp8') => compatOf(planner, { engine: 'vllm', kvCache }, gpu.id, false);
-  const compat = engine('auto');
+  const rules = engine('auto');
+  // Who ran it there knows more than the rules, but not of a checkpoint they did not run.
+  const word = recipe?.on(gpu);
+  const compat = word?.tried && (recipe?.exact || rules?.status !== 'does-not-start') ? undefined : rules;
   const answer: CardAnswer = {
     id: gpu.id,
     name: gpu.name,
@@ -175,18 +188,24 @@ function cardAnswer(card: Card, m: ReadModel, weights: (tp: number) => WeightsPe
     ways: [],
     partial: compat !== undefined && compat.status !== 'ok',
     notes: compat && compat.reason ? [compat.reason] : [],
+    ...(word?.tried ? { tried: word.tried } : {}),
+    ...(word && (word.env.length > 0 || word.args.length > 0 || word.cache) ? { start: { env: word.env, args: word.args, ...(word.cache ? { cache: word.cache } : {}) } } : {}),
   };
-  if (compat?.status === 'does-not-start') return { ...answer, blocked: 'engine' };
+  if (word?.refused || compat?.status === 'does-not-start') return { ...answer, blocked: 'engine' };
   if (!k) return { ...answer, blocked: 'unmeasured' };
-  // The FP8 cache is offered only where the engine's own code was seen to have it for this kind of attention.
-  const small = engine('fp8')?.details.some((d) => d.feature.startsWith('kv:') && d.status === 'ok') ?? false;
+  // The FP8 cache is offered only where the engine's own code was seen to have it for this kind of attention, or its team uses it.
+  const formats = new Set<CacheFormat>(['bf16']);
+  if (engine('fp8')?.details.some((d) => d.feature.startsWith('kv:') && d.status === 'ok')) formats.add('fp8');
+  if (word?.cache) formats.add(word.cache.format);
   for (const tp of SPLITS) {
     if (tp > perServer || checkLayout({ gpu, count: tp, tp, pp: 1 }, planner.parallel, false).blockers.length > 0) continue;
     const w = weights(tp);
-    for (const half of small ? [false, true] : [false]) {
-      const r = cardRoom(planner, w, gpu, { tp, elem: half ? 1 : 2 });
+    for (const cache of formats) {
+      const keys = word?.cache?.format === cache ? word.cache.keys : undefined;
+      const r = cardRoom(planner, w, gpu, { tp, elem: CACHE_BYTES[cache], ...(keys === undefined ? {} : { keys }) });
       if (!r.room) continue;
-      answer.ways.push(short({ tp, small: half, cost: stepCost(k, gpu, m.speed, tp, half ? 'fp8' : 'bfloat16'), room: r.room, least: r.least, weights: r.weights, kept: r.kept, stepTokens: r.limits.batchedTokens, requests: r.limits.maxSeqs }));
+      // The 4-bit cache was not measured by itself: on servers that ran with it, the usual one's times are the nearer.
+      answer.ways.push(short({ tp, cache, cost: stepCost(k, gpu, m.speed, tp, cache === 'fp8' ? 'fp8' : 'bfloat16'), room: r.room, least: r.least, weights: r.weights, kept: r.kept, stepTokens: r.limits.batchedTokens, requests: r.limits.maxSeqs }));
     }
   }
   return answer.ways.length ? answer : { ...answer, blocked: 'memory' };
@@ -208,6 +227,25 @@ async function smaller(source: ModelSource, asked: string): Promise<string | und
   return fp8 === `${real}-FP8` ? fp8 : real;
 }
 
+/** Bits a value takes in the formats that store it in fewer than usual. */
+const BITS = new Map([['fp8', 8], ['mxfp8', 8], ['int8', 8], ['nvfp4', 4], ['mxfp4', 4], ['fp4', 4], ['int4', 4]]);
+/** Checkpoints offered beside the model: more would only repeat them. */
+const LIGHTER = 2;
+type Checkpoints = Recipe['checkpoints'];
+
+/** The recipe's checkpoints in those formats, by their names on the site, as far as it has them. */
+async function smallOn(source: ModelSource, all: Checkpoints): Promise<Checkpoints> {
+  const small = all.filter((c) => BITS.has(c.format));
+  const names = await Promise.all(small.map((c) => source.locate(c.id).catch(() => undefined)));
+  return small.flatMap((c, i) => (names[i] === undefined ? [] : [{ id: names[i], format: c.format }]));
+}
+
+/** Those that store the model in fewer bits than it is, one of each kind. */
+const lighterThan = (format: string, all: Checkpoints): Checkpoints => {
+  const fewer = all.filter((c) => (BITS.get(c.format) as number) < (BITS.get(format) ?? 16));
+  return fewer.filter((c, i) => fewer.findIndex((o) => o.format === c.format) === i).slice(0, LIGHTER);
+};
+
 const PROBLEMS: Partial<Record<AppError['code'], Problem>> = { HF_GATED: 'gated', HF_RATE_LIMITED: 'unreachable', NETWORK: 'unreachable' };
 /** The most useful of several sites' failures comes first. */
 const WORTH: Problem[] = ['unsized', 'unreadable', 'gated', 'unreachable', 'not-found'];
@@ -219,6 +257,8 @@ export interface ModelDeps {
   engine: Engine | undefined;
   /** Reads a site's files (the server puts its cache in it). */
   files(source: ModelSource): typeof fetch;
+  /** What the engine's team says of a model, by its names (recipe.ts). */
+  recipe?(names: readonly string[]): Promise<Recipe | undefined>;
 }
 
 export const hubOf = (source: ModelSource, get: typeof fetch): HubClient => new HubClient({ fetch: get, baseUrl: source.baseUrl, getToken: () => source.env.HF_TOKEN });
@@ -240,7 +280,8 @@ export async function modelAnswer(asked: string, deps: ModelDeps): Promise<Model
       continue;
     }
     try {
-      const m = await readModel(hubOf(source, deps.files(source)), id);
+      const said = deps.recipe?.([id, asked]);
+      const [m, recipe, small] = await Promise.all([readModel(hubOf(source, deps.files(source)), id), said, said?.then((r) => smallOn(source, r?.checkpoints ?? []))]);
       const { profile, shape, tensors, facts, parallel, family } = m.planner;
       // Without the experts a word passes through, the speed would be a guess.
       if (m.speed.matrices.layers.length === 0 || (profile.experts > 0 && profile.expertsPerToken === 0)) return { ok: false, problem: 'unsized', detail: `${id}: its settings do not say what a word passes through` };
@@ -250,6 +291,7 @@ export async function modelAnswer(asked: string, deps: ModelDeps): Promise<Model
         splits.set(tp, w);
         return w;
       };
+      const lighter = lighterThan(parallel.weights, small ?? []);
       const model: ModelInfo = {
         id,
         asked,
@@ -268,9 +310,11 @@ export async function modelAnswer(asked: string, deps: ModelDeps): Promise<Model
         engine: 'vLLM',
         ...(m.kind !== undefined && deps.engine?.kinds ? { listed: { version: deps.engine.version, known: deps.engine.kinds.has(m.kind) } } : {}),
         compatChecked: compatOf(m.planner, { engine: 'vllm', kvCache: 'auto' }, (deps.cards[0] as Card).gpu.id, false) !== undefined,
+        ...(recipe ? { recipe: { page: recipe.page, tried: recipe.tried, ...(recipe.updated ? { updated: recipe.updated } : {}), ...(recipe.from ? { from: recipe.from } : {}) } } : {}),
+        ...(lighter.length > 0 ? { lighter } : {}),
       };
       const { version, published, cards } = deps.kernels;
-      return { ok: true, answer: { model, kernels: { version, published }, cards: deps.cards.map((c) => cardAnswer(c, m, weights, cards)) } };
+      return { ok: true, answer: { model, kernels: { version, published }, cards: deps.cards.map((c) => cardAnswer(c, m, weights, cards, recipe)) } };
     } catch (e) {
       failures.push({ problem: (e instanceof AppError && PROBLEMS[e.code]) || 'unreadable', detail: `${source.name}: ${errorMessage(e)}` });
     }

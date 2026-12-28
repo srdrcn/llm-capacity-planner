@@ -10,6 +10,7 @@ import { expertTerms, linearTerms, MODULE_WINDOWS, writeTerms, type CardKernels,
 
 /** What the step cost needs to know of a model, beyond its matrices. */
 export interface SpeedShape {
+  /** Layers a token passes through, each as often as it does. */
   layers: number;
   hidden: number;
   heads: number;

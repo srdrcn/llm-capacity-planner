@@ -2,6 +2,7 @@
  * What the page says, in plain Turkish: numbers written as people read them, and a sentence for every outcome. Sentences
  * are built so that no ending has to follow a name or a number.
  */
+import type { CacheFormat } from '../model/vllm-kv';
 import { arrivalRate, type Load, type Purpose } from '../sizing/load';
 import { SLOWER, type Limit, type Verdict } from '../sizing/size';
 import { stepUs } from '../sizing/step';
@@ -56,10 +57,12 @@ export const SIZE = {
 export const FORMAT: Record<string, string> = {
   bf16: 'tam boy (BF16)',
   fp8: '8 bit (FP8)',
+  mxfp8: '8 bit (MXFP8)',
   int8: '8 bit (INT8)',
   int4: '4 bit (INT4)',
   nvfp4: '4 bit (NVFP4)',
   mxfp4: '4 bit (MXFP4)',
+  fp4: '4 bit (FP4)',
 };
 
 export const PROBLEM: Record<Problem | 'offline' | 'server', { title: string; text: string }> = {
@@ -234,6 +237,19 @@ export function limitText(limit: Limit, l: Load, hold: number, purpose: Purpose)
   }[limit];
 }
 
+/** Conversations stored in fewer bytes than usual. */
+const STORED: Partial<Record<CacheFormat, string>> = {
+  fp8: 'Konuşmalar bellekte yarı boyda (FP8) tutuluyor; cevaplardaki fark çoğu işte görülmez.',
+  nvfp4: 'Konuşmalar bellekte yaklaşık dörtte bir boyda (4 bit, NVFP4) tutuluyor; vLLM ekibi bu modeli böyle çalıştırıyor.',
+};
+
+/** Whether a release came after another. */
+function newer(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((v) => v.split('.').map(Number)) as [number[], number[]];
+  const i = x.findIndex((n, at) => n !== (y[at] ?? 0));
+  return i >= 0 && (x[i] as number) > (y[i] ?? 0);
+}
+
 /** Things to know before buying; the most important first. */
 export function notesOf(s: State, a: ModelAnswer, v: View, shown: Shown): string[] {
   const { card, cards, service, option } = shown;
@@ -242,12 +258,15 @@ export function notesOf(s: State, a: ModelAnswer, v: View, shown: Shown): string
   if (card.soldIn > 1 && s.mode !== 'own') notes.push(`${card.name} tek tek satılmaz: ${num(card.soldIn)} kartlık sunucu olarak alınır (yaklaşık ${usd(costOf(card, card.soldIn, 'buy') as number)}). Kiralarsanız istediğiniz kadar kart alabilirsiniz.`);
   if (service && card.partial) notes.push(`vLLM bu modeli bu kartta çalıştırıyor, ama daha az denenmiş bir yoldan. ${s.mode === 'own' ? 'Güvenmeden önce bir deneme yapın.' : 'Satın almadan önce kiralık bir kartta deneyin.'}`);
   if (service && card.measured && !card.measured.own) notes.push(`${card.name} için yayımlanmış ölçüm yok; süreler aynı kuşaktan ölçülmüş bir karttan, bellek hızı ve işlem gücü oranıyla hesaplandı.`);
-  if (service?.fleet.way.small) notes.push('Konuşmalar bellekte yarı boyda (FP8) tutuluyor; başlatma komutuna bunun ayarı eklendi. Cevaplardaki fark çoğu işte görülmez.');
+  const stored = service && STORED[service.fleet.way.cache];
+  if (stored) notes.push(`${stored} Başlatma komutuna bunun ayarı eklendi.`);
   if (a.model.hostGB > 1) notes.push(`Modelin kelime tabloları kartta değil sunucunun kendi belleğinde durur: her kopya için yaklaşık ${num(a.model.hostGB)} GB boş RAM gerekir.`);
-  const { listed, compatChecked } = a.model;
-  if (listed?.known === false) notes.unshift(`vLLM’in son sürümü (${listed.version}) bu model türünü listelemiyor: hiç çalışmayabilir ya da çok daha yavaş çalışır. Almadan önce mutlaka deneyin.`);
-  else if (!listed && !compatChecked) notes.push('vLLM’in bu model türünü çalıştırıp çalıştırmadığına şu an bakamadık: önce küçük bir denemeyle doğrulayın.');
+  const { listed, compatChecked, recipe } = a.model;
+  if (listed && recipe?.from && newer(recipe.from, listed.version)) notes.unshift(`Bu model en az vLLM ${recipe.from} istiyor, yayımlanan son sürüm ise ${listed.version}: şimdilik vLLM’in geliştirme sürümü (nightly) gerekir.`);
+  else if (listed?.known === false && !recipe?.tried.length) notes.unshift(`vLLM’in son sürümü (${listed.version}) bu model türünü listelemiyor: hiç çalışmayabilir ya da çok daha yavaş çalışır. Almadan önce mutlaka deneyin.`);
+  else if (!listed && !compatChecked && !recipe) notes.push('vLLM’in bu model türünü çalıştırıp çalıştırmadığına şu an bakamadık: önce küçük bir denemeyle doğrulayın.');
   if (service && option.sure === undefined && service.verdict !== 'sure') notes.push('Bu kartla, sayısı ne olursa olsun, kötü ihtimalde istenen hız tutmuyor.');
+  if (a.model.lighter && (cards > 1 || service?.verdict !== 'sure')) notes.push(`Aynı modelin daha az yer kaplayan sürümü de var (${a.model.lighter.map((l) => FORMAT[l.format] ?? l.format).join(', ')}): daha az kart isteyebilir, cevapları biraz değişebilir. “Modeller” bölümünde yan yana duruyorlar.`);
   if (v.load.longest === a.model.maxTokens) notes.push(`Model en çok ${num(a.model.maxTokens)} token okuyabiliyor; daha uzun istekler kısaltıldı.`);
   return notes;
 }
@@ -361,6 +380,34 @@ export function sceneOf(t: Pick<Traffic, 'each' | 'speed' | 'drowning' | 'copies
 export function modelLine(m: ModelInfo): string {
   const size = m.paramsB >= 1000 ? `${num(m.paramsB / 1000, 2)} trilyon` : `${rough(m.paramsB)} milyar`;
   return [`${size} parametre`, FORMAT[m.format] ?? m.format, m.thinks && 'cevaptan önce düşünür', m.vision && 'görsel de okur'].filter(Boolean).join(' · ');
+}
+
+/** Whether the engine runs the model, and from which release on. */
+export function engineText({ listed, recipe, compatChecked }: Pick<ModelInfo, 'listed' | 'recipe' | 'compatChecked'>): string {
+  const known = listed && `vLLM ${listed.version}; ${listed.known ? 'kendi listesine göre bu model türünü çalıştırıyor' : 'kendi listesinde bu model türü yok'}.`;
+  const from = recipe?.from && `En az ${recipe.from} sürümü gerekir.`;
+  const unchecked = !compatChecked && !recipe?.tried.length && 'Bu tür çok yeni olduğu için karta özel kuralları henüz doğrulanmadı.';
+  return [known, from, unchecked].filter(Boolean).join(' ') || 'vLLM; sürüm listesi şu an okunamıyor.';
+}
+
+/** Where the engine's team ran the model themselves, seen from the card chosen. */
+export function recipeText(recipe: NonNullable<ModelInfo['recipe']>, card: Pick<CardAnswer, 'name' | 'tried'>): string {
+  const last = recipe.updated ? ` Son güncelleme ${day(recipe.updated)}.` : '';
+  if (recipe.tried.length === 0) return `Modeli NVIDIA kartlarında uçtan uca denediklerini yazmıyorlar.${last}`;
+  const here = !card.tried ? '' : card.tried.own ? ` ${card.name} bunlardan biri.` : ` ${card.name}, ${card.tried.name} ile aynı kuşaktan.`;
+  return `Uçtan uca denedikleri: ${recipe.tried.join(', ')}.${here}${last}`;
+}
+
+/** What to know about the start command. */
+export function startText(m: Pick<ModelInfo, 'hub'>, card: Pick<CardAnswer, 'start'>, copies: number): string {
+  const args = card.start?.args ?? [];
+  return [
+    copies > 1 && `Bu komut bir kopya içindir. ${num(copies)} kopyanın her birini kendi kartlarında (CUDA_VISIBLE_DEVICES) ve kendi kapısında başlatın, önlerine bir yük dağıtıcı koyun.`,
+    m.hub === 'modelscope' && 'Model ModelScope’tan indirilir; vLLM’i pip ile kurduysanız önce “pip install modelscope” gerekir.',
+    args.length > 0 && 'Sondaki ayarlar vLLM ekibinin bu model için yazdığı tariften geliyor.',
+    args.includes('--trust-remote-code') && '“--trust-remote-code” modelin yayıncısının yazdığı kodu da çalıştırır: yalnızca güvendiğiniz bir yayıncıysa kullanın.',
+    'Bellek payını (--gpu-memory-utilization) vLLM 0.34 ve sonrası kendisi en iyi ayarlar; vermeyin.',
+  ].filter(Boolean).join(' ');
 }
 
 export const TERMS: [string, string][] = [

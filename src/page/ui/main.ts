@@ -307,7 +307,7 @@ function scene(ready: Ready | undefined): void {
   }
   const l = ready.view.load;
   const { fleet } = service;
-  const key = JSON.stringify([ready.answer.model.id, shown.card.id, fleet.way.tp, fleet.way.small, fleet.copies, l, state.pace]);
+  const key = JSON.stringify([ready.answer.model.id, shown.card.id, fleet.way.tp, fleet.way.cache, fleet.copies, l, state.pace]);
   if (key === playing) return;
   playing = key;
   clearTimeout(later);
@@ -315,7 +315,7 @@ function scene(ready: Ready | undefined): void {
   later = window.setTimeout(() => {
     const narrow = $('stage').clientWidth < 600;
     const t = trafficOf(service as Service, l, narrow ? { copies: 4, figures: 2500 } : { copies: 8, figures: 4000 });
-    const way = shown.card.ways.find((w) => w.tp === fleet.way.tp && w.small === fleet.way.small) as (typeof shown.card.ways)[number];
+    const way = shown.card.ways.find((w) => w.tp === fleet.way.tp && w.cache === fleet.way.cache) as (typeof shown.card.ways)[number];
     stage.play(t, { card: shown.card.name, tp: way.tp, model: way.weights / shown.card.memory, work: way.kept / shown.card.memory });
     const say = sceneOf(t, shown as Shown & { service: Service });
     $('sceneTitle').textContent = say.title;
