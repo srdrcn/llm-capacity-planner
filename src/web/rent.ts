@@ -1,61 +1,39 @@
 /**
- * What an hour of a card costs at the clouds that rent it, from the price lists the open project SkyPilot collects from
- * the clouds themselves every few hours. Only the small lists are read: one line for each kind of machine and region.
+ * What an hour of a card costs at the clouds that rent it: GetDeploying's open dataset, the published prices of more
+ * than a hundred providers read once a day (CC BY 4.0, https://getdeploying.com/dataset/gpu-prices).
  */
 import { parseCsv } from './csv';
 
-const LISTS = 'https://raw.githubusercontent.com/skypilot-org/skypilot-catalog/master/catalogs/v8';
-/** The clouds whose lists are small and hold cards like these; one that is gone is left out. */
-export const CLOUDS = ['hyperstack', 'lambda', 'nebius', 'primeintellect', 'scaleway', 'seeweb', 'shadeform', 'upcloud', 'verda', 'yotta'] as const;
+export const RENTS_URL = 'https://getdeploying.com/dataset/gpu-prices/weekly.csv';
 
 export interface Rent {
-  /** Dollars for an hour of one card: the lowest cloud's, and the middle one's. */
+  /** Dollars for an hour of one card, without a contract: the cheapest offer of a typical day, and the middle provider's. */
   low: number;
   usual: number;
   clouds: number;
 }
 
-interface Offer {
-  name: string;
-  /** Memory of one card; 0 when the list does not say. */
-  memoryGB: number;
-  usd: number;
+/** A card nobody has offered for so long is no longer rented out, days. */
+const GONE = 35;
+
+/** The latest price of every card, by the dataset's name for it ("nvidia-rtx-pro-6000"). */
+export function rentsOf(csv: string): Map<string, Rent> {
+  const [head, ...lines] = csv.split('\n');
+  const rows = parseCsv([head, ...lines.filter((l) => l.includes(',ON_DEMAND,'))].join('\n'));
+  const week = (r: (typeof rows)[number]) => Date.parse(r.date ?? '');
+  const newest = Math.max(...rows.map(week).filter((t) => !Number.isNaN(t)));
+  const out = new Map<string, Rent & { at: number }>();
+  for (const r of rows) {
+    const rent = { low: Number(r.min_price), usual: Number(r.provider_median_price), clouds: Number(r.provider_count), at: week(r) };
+    if (r.gpu_slug && rent.low > 0 && rent.usual > 0 && rent.at > newest - GONE * 86_400_000 && rent.at > (out.get(r.gpu_slug)?.at ?? 0)) out.set(r.gpu_slug, rent);
+  }
+  return new Map([...out].map(([name, { at: _, ...rent }]) => [name, rent]));
 }
 
-/** Memory of one card: the lists give it in MiB or in GB, for one card or for all of them. */
-function memoryOf(info: string, cards: number): number {
-  const size = Number(/SizeInMiB\W+(\d+)/.exec(info)?.[1] ?? 0);
-  const gb = size > 1000 ? size / 1024 : size;
-  return gb > 300 ? gb / cards : gb;
-}
-
-/** The machines of a list, each at its price for one card. */
-export function offersOf(csv: string): Offer[] {
-  return parseCsv(csv).flatMap((r) => {
-    const [cards, usd] = [Number(r.AcceleratorCount), Number(r.Price)];
-    return r.AcceleratorName && cards >= 1 && usd > 0 ? [{ name: r.AcceleratorName, memoryGB: memoryOf(r.GpuInfo ?? '', cards), usd: usd / cards }] : [];
-  });
-}
-
-/** Reads the lists; the answer finds the price of a card by its memory and name. Clouds that do not answer are left out. */
-export async function rentals(get: typeof fetch): Promise<(memoryGB: number, isCard: (name: string) => boolean) => Rent | undefined> {
-  const lists = await Promise.all(
-    CLOUDS.map(async (cloud) => {
-      try {
-        const res = await get(`${LISTS}/${cloud}/vms.csv`);
-        return res.ok ? offersOf(await res.text()) : [];
-      } catch {
-        return [];
-      }
-    }),
-  );
-  return (memoryGB, isCard) => {
-    const cheapest = lists.flatMap((offers) => {
-      const own = offers.filter((o) => isCard(o.name) && (o.memoryGB === 0 || Math.abs(o.memoryGB / memoryGB - 1) < 0.2)).map((o) => o.usd);
-      return own.length ? [Math.min(...own)] : [];
-    });
-    if (cheapest.length === 0) return undefined;
-    cheapest.sort((a, b) => a - b);
-    return { low: cheapest[0] as number, usual: cheapest[Math.floor((cheapest.length - 1) / 2)] as number, clouds: cheapest.length };
-  };
+/** Reads the prices; the answer finds the one of a card by its name. Nothing is found when the dataset cannot be read. */
+export async function rentals(get: typeof fetch): Promise<(isCard: (name: string) => boolean) => Rent | undefined> {
+  const rents = await get(RENTS_URL).then(async (res) => (res.ok ? rentsOf(await res.text()) : new Map<string, Rent>())).catch(() => new Map<string, Rent>());
+  // The older workstation cards go without their family's name there: "nvidia-a6000" is the RTX A6000.
+  const names = [...rents].map(([slug, rent]) => [slug.replace(/^nvidia-(?=a\d{4}$)/, 'nvidia-rtx-'), rent] as const);
+  return (isCard) => names.find(([name]) => name.startsWith('nvidia-') && isCard(name))?.[1];
 }

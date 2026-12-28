@@ -30,7 +30,7 @@ export interface ModelInfo {
   /** Weight format: bf16, fp8, nvfp4, mxfp4, int4, int8. */
   format: string;
   family: string;
-  /** Billions of parameters, and those a word passes through (fewer with experts). */
+  /** Billions of parameters on the cards, and those a word passes through (fewer with experts). */
   paramsB: number;
   activeB: number;
   /** Longest conversation the model takes, tokens. */
@@ -247,7 +247,7 @@ export async function modelAnswer(asked: string, deps: ModelDeps): Promise<Model
         page: source.page(id),
         format: parallel.weights,
         family,
-        paramsB: short(profile.totalParams / 1e9),
+        paramsB: short((profile.totalParams - profile.tableParams) / 1e9),
         activeB: short(profile.activeParams / 1e9),
         ...(facts.contextLength === undefined ? {} : { maxTokens: facts.contextLength }),
         vision: weights(1).visionBytes > 0,

@@ -1,8 +1,8 @@
 /** The page: the choices on the left, the answer on the right. Everything after the model is read is worked out here. */
 import type { Load, Purpose } from '../../sizing/load';
 import type { Service } from '../../sizing/advice';
-import { addressOf, MOST_CARDS, MOST_PEOPLE, stateOf, within, type Mode, type OwnKey, type State } from '../state';
-import { headlineOf, nameOf, notesOf, num, percent, PROBLEM, PURPOSE, rough, SIZE, tilesOf, usd, VERDICT, WORDS, words } from '../text';
+import { addressOf, cardKey, MOST_CARDS, MOST_PEOPLE, priceWithin, START, stateOf, within, type Mode, type OwnKey, type State } from '../state';
+import { headlineOf, nameOf, notesOf, num, percent, PROBLEM, PURPOSE, rough, sceneOf, SIZE, tilesOf, UNIT, usd, VERDICT, WORDS, words } from '../text';
 import { trafficOf } from '../traffic';
 import { viewOf, type Shown } from '../view';
 import { Failure, find, memory, status, suggestions, type App, type Trouble } from './app';
@@ -88,7 +88,7 @@ function modeMore(): void {
       show(box, h('label', { class: 'small', for: 'usd', id: 'usdLabel' }), input);
     }
     box.dataset.for = 'budget';
-    $('usdLabel').textContent = state.pay === 'buy' ? 'Kartlar için ayırdığınız para ($)' : 'Kartların kirası için aylık bütçe ($)';
+    $('usdLabel').textContent = state.pay === 'buy' ? 'Kartlar ve sunucu için ayırdığınız para ($)' : 'Kartların kirası için aylık bütçe ($)';
     return;
   }
   const cards = app.answer?.cards ?? [];
@@ -104,50 +104,85 @@ function modeMore(): void {
 
 interface Field {
   key: OwnKey;
-  label: string;
-  /** What the field shows over what is computed with. */
-  times?: number;
+  label(p: Purpose): string;
+  /** What is computed with over what the field shows. */
+  times?(p: Purpose): number;
   digits?: number;
   hint(l: Load): string;
 }
 const FIELDS: Field[] = [
-  { key: 'perHour', label: 'Kişi başı istek (en yoğun saatte)', digits: 1, hint: (l) => `Hepsi birlikte: en yoğun anda dakikada ${rough((l.people * l.perHour * 1.15) / 60)}` },
-  { key: 'prompt', label: 'Bir istek kaç token? (önceki konuşma dahil)', hint: (l) => `Yaklaşık ${words(l.prompt)} kelime` },
-  { key: 'cached', label: 'Bunun sunucuda hazır olan payı (%)', times: 0.01, hint: () => 'Konuşmanın daha önce okunmuş kısmı' },
-  { key: 'answer', label: 'Bir cevap kaç token? (düşünme dahil)', hint: (l) => (l.thinking > 0 ? `Yaklaşık ${words(l.answer - l.thinking)} kelime cevap, ${words(l.thinking)} kelime düşünme` : `Yaklaşık ${words(l.answer)} kelime`) },
-  { key: 'longest', label: 'İzin verilen en uzun istek (token)', hint: (l) => `Yaklaşık ${rough((l.longest * WORDS) / 300)} sayfa` },
-  { key: 'tokS', label: 'Yoğun anda en düşük hız (kelime/sn)', times: 2, digits: 1, hint: () => 'İnsan saniyede 3–4 kelime okur; düşünen modellerde hızlı olması bekleyişi kısaltır' },
+  { key: 'perHour', label: () => 'Kişi başı istek (en yoğun saatte)', digits: 1, hint: (l) => `Hepsi birlikte: en yoğun anda dakikada ${rough((l.people * l.perHour * 1.15) / 60)}` },
+  { key: 'prompt', label: () => 'Bir istek kaç token? (önceki konuşma dahil)', hint: (l) => `Yaklaşık ${words(l.prompt)} kelime` },
+  { key: 'cached', label: () => 'Bunun sunucuda hazır olan payı (%)', times: () => 0.01, hint: () => 'Konuşmanın daha önce okunmuş kısmı' },
+  { key: 'answer', label: () => 'Bir cevap kaç token? (düşünme dahil)', hint: (l) => (l.thinking > 0 ? `Yaklaşık ${words(l.answer - l.thinking)} kelime cevap, ${words(l.thinking)} kelime düşünme` : `Yaklaşık ${words(l.answer)} kelime`) },
+  { key: 'longest', label: () => 'İzin verilen en uzun istek (token)', hint: (l) => `Yaklaşık ${rough((l.longest * WORDS) / 300)} sayfa` },
+  { key: 'tokS', label: (p) => `Yoğun anda en düşük hız (${UNIT[p].name}/sn)`, times: (p) => 1 / UNIT[p].each, digits: 1, hint: () => 'İnsan saniyede 3–4 kelime okur; düşünen modellerde hızlı olması bekleyişi kısaltır' },
 ];
 
 const fields = FIELDS.map((f) => {
   const input = h('input', { type: 'number', inputmode: 'decimal', step: 'any', min: 0, oninput: () => {
     const own = { ...state.own };
     delete own[f.key];
-    change({ own: { ...own, ...ownFrom(f.key, input.value, f.times) } });
+    change({ own: { ...own, ...ownFrom(f.key, input.value, f.times?.(state.purpose)) } });
   } });
-  const hint = h('small');
-  return { ...f, input, hint, text: f.hint };
+  return { ...f, input, name: h('span'), small: h('small') };
 });
+/** Prices: of the card shown, and of a server without its cards. An empty field goes back to the published ones. */
+function price(id: string, set: (value: string) => void): { box: HTMLElement; input: HTMLInputElement; name: HTMLElement; small: HTMLElement } {
+  const input = h('input', { type: 'number', inputmode: 'decimal', step: 'any', min: 0, id, oninput: () => set(input.value) });
+  const [name, small] = [h('span'), h('small')];
+  return { box: h('label', {}, name, input, small), input, name, small };
+}
+const cardPrice = price('cardPrice', (value) => {
+  const card = app.view?.shown?.card;
+  if (!card) return;
+  const { [cardKey(card.id)]: _, ...others } = state.prices[state.pay];
+  const v = priceWithin(state.pay, value);
+  change({ prices: { ...state.prices, [state.pay]: v === undefined ? others : { ...others, [cardKey(card.id)]: v } } });
+});
+const serverPrice = price('serverPrice', (value) => change({ serverUsd: priceWithin('server', value) }));
+function prices(shown: Shown): void {
+  const { card, purchase } = shown;
+  const buy = state.pay === 'buy';
+  const own = state.prices[state.pay][cardKey(card.id)] !== undefined;
+  cardPrice.name.textContent = buy ? `Kart fiyatı: ${card.name}, tanesi ($)` : `Kira: ${card.name}, kart başına saatte ($)`;
+  cardPrice.small.textContent = own
+    ? 'Sizin fiyatınız. Silerseniz yayımlanan fiyata döner.'
+    : buy
+      ? 'Liste fiyatı; mağazalar daha fazlasını isteyebilir. Teklif aldıysanız yazın.'
+      : card.rent
+        ? `${num(card.rent.clouds)} firmanın ortası; en ucuzu ${usd(card.rent.low)}. Teklif aldıysanız yazın.`
+        : 'Baktığımız firmalarda kiralayan yok. Teklif aldıysanız yazın.';
+  put(cardPrice.input, buy ? String(card.priceUsd) : card.rent ? String(card.rent.usual) : '');
+  serverPrice.box.hidden = !buy;
+  serverPrice.name.textContent = 'Bir sunucu, kartları hariç ($)';
+  serverPrice.small.textContent = state.serverUsd === undefined ? 'Kabaca: kart belleğinin iki katı RAM’i olan bir makine. Sunucunuz varsa 0 yazın.' : 'Sizin fiyatınız. Silerseniz tahmine döner.';
+  put(serverPrice.input, String(Math.round(purchase.serversUsd / purchase.servers)));
+}
 const thinks = h('input', { type: 'checkbox', id: 'thinks', onchange: () => change({ thinks: thinks.checked }) });
-const reset = h('button', { type: 'button', class: 'link', onclick: () => change({ own: {}, thinks: undefined, pace: undefined }) }, 'Hepsini başa al');
+const reset = h('button', { type: 'button', class: 'link', onclick: () => change({ own: {}, thinks: undefined, pace: undefined, prices: START.prices, serverUsd: undefined }) }, 'Hepsini başa al');
 show(
   $('assumptions'),
   h('p', { class: 'small muted' }, 'Yayımlanmış kullanım verilerinden alınmış alışılmış değerler. Kendi sayılarınızı biliyorsanız yazın.'),
-  fields.map((f) => h('label', {}, h('span', {}, f.label), f.input, f.hint)),
+  fields.map((f) => h('label', {}, f.name, f.input, f.small)),
   h('label', { style: 'display:flex;gap:8px;align-items:center' }, thinks, h('span', { style: 'margin:0' }, 'Model cevaptan önce düşünsün')),
   h('p', { id: 'paceNote', class: 'small', hidden: true }),
+  cardPrice.box,
+  serverPrice.box,
   reset,
 );
 
 function assumptions(l: Load): void {
   for (const f of fields) {
-    put(f.input, String(Number((l[f.key] / (f.times ?? 1)).toFixed(f.digits ?? 0))));
-    f.hint.textContent = f.text(l);
+    put(f.input, String(Number((l[f.key] / (f.times?.(state.purpose) ?? 1)).toFixed(f.digits ?? 0))));
+    f.name.textContent = f.label(state.purpose);
+    f.small.textContent = f.hint(l);
   }
   thinks.checked = l.thinking > 0;
   $('paceNote').hidden = !state.pace;
   $('paceNote').textContent = state.pace ? `Kendi ölçümünüz kullanılıyor: adımlar hesabın ${num(state.pace, 2)} katı sürüyor.` : '';
-  reset.hidden = Object.keys(state.own).length === 0 && state.thinks === undefined && !state.pace;
+  const own = [state.own, state.prices.buy, state.prices.rent].some((x) => Object.keys(x).length > 0);
+  reset.hidden = !own && state.thinks === undefined && !state.pace && state.serverUsd === undefined;
 }
 
 const slide = $<HTMLInputElement>('peopleSlide');
@@ -210,7 +245,7 @@ function headline(ready: Ready | undefined): void {
     x.fix !== undefined && ready && h('p', { style: 'margin-top:12px' }, h('button', { type: 'button', class: 'main', onclick: () => {
       change({ card: ready.view.shown.card.id, cards: x.fix as number });
       count.more.focus();
-    } }, `${num(x.fix)} karta çıkar`)),
+    } }, `${num(x.fix)} karta çıkar${x.fixUsd === undefined ? '' : ` (${usd(x.fixUsd)}${state.pay === 'rent' ? '/ay' : ''})`}`)),
   ];
   // Told again only when it says something else.
   const key = `${x.title}|${x.text}|${state.model}`;
@@ -248,7 +283,7 @@ function shownScreen(): void {
   const usual = shown?.service?.usual;
   $('screenPace').hidden = !usual?.settles;
   const l = app.view?.load as Load;
-  screen.play(usual?.settles ? { purpose: state.purpose, firstS: usual.firstS, thinking: l.thinking, tokS: calm ? usual.usualTokS : usual.tokS } : undefined, stage.moving());
+  if (usual) screen.play(usual.settles ? { purpose: state.purpose, firstS: usual.firstS, thinking: l.thinking, tokS: calm ? usual.usualTokS : usual.tokS } : { purpose: state.purpose, never: true }, stage.moving());
 }
 function scene(ready: Ready | undefined): void {
   const shown = ready?.view.shown;
@@ -267,14 +302,13 @@ function scene(ready: Ready | undefined): void {
   // While a slider moves the picture waits; a new one starts when it rests.
   later = window.setTimeout(() => {
     const narrow = $('stage').clientWidth < 600;
-    const t = trafficOf(service as Service, l, { copies: narrow ? 4 : 8, figures: narrow ? 26 : 56 });
+    const t = trafficOf(service as Service, l, narrow ? { copies: 4, figures: 2500 } : { copies: 8, figures: 4000 });
     const way = shown.card.ways.find((w) => w.tp === fleet.way.tp && w.small === fleet.way.small) as (typeof shown.card.ways)[number];
-    stage.play(t, { tp: way.tp, model: way.weights / shown.card.memory, work: way.kept / shown.card.memory });
-    $('sceneTitle').textContent = t.drowning ? 'En yoğun dakikalarda sıra böyle büyür' : 'En yoğun dakikalar böyle geçer';
-    const figure = t.each > 1.05 ? `Her figür yaklaşık ${rough(t.each)} kişi. ` : '';
-    const pace = t.speed > 1 ? `${num(t.speed)} kat hızlandırılmış` : 'gerçek hızında';
-    $('sceneNote').textContent = `Hesabın canlandırması, ${pace}: ${figure}Turuncu nokta bir istek; yer varsa karta gider, yoksa sırada bekler. Karttaki her kare yazılmakta olan bir cevaptır, doldukça cevap tamamlanır.${t.drowning ? ' İstekler bitirildiklerinden hızlı geldiği için sıra hiç erimiyor.' : ''}`;
-    $('stage').setAttribute('aria-label', `${num(l.people)} kişinin istekleri ${num(shown.cards)} adet ${shown.card.name} kartına geliyor; en yoğun anda aynı anda ${num(service.usual.most * fleet.copies)} cevap yazılıyor.`);
+    stage.play(t, { card: shown.card.name, tp: way.tp, model: way.weights / shown.card.memory, work: way.kept / shown.card.memory });
+    const say = sceneOf(t, shown as Shown & { service: Service });
+    $('sceneTitle').textContent = say.title;
+    $('sceneNote').textContent = say.text;
+    $('stage').setAttribute('aria-label', `${num(l.people)} kişinin istekleri ${num(shown.cards)} adet ${shown.card.name} kartına geliyor; en yoğun anda aynı anda ${num(service.usual.settles ? service.usual.most * fleet.copies : service.usual.hold * fleet.copies)} cevap yazılıyor.`);
     shownScreen();
   }, 180);
 }
@@ -321,7 +355,15 @@ function bar(shown: Shown | undefined): void {
   show(el, h('span', {}, `${num(shown.cards)} × ${shown.card.name}`), h('span', { class: `badge ${shown.service?.verdict ?? 'short'}` }, h('i', { 'aria-hidden': 'true' }, v.icon), v.title), h('span', {}, state.pay === 'buy' ? usd(shown.buyUsd) : shown.rentUsd === undefined ? '' : `${usd(shown.rentUsd)}/ay`));
 }
 
+function toPrices(): void {
+  $<HTMLDetailsElement>('assume').open = true;
+  cardPrice.input.scrollIntoView({ block: 'center' });
+  cardPrice.input.focus();
+  cardPrice.input.select();
+}
+
 function draw(): void {
+  $('purposeText').textContent = PURPOSE[state.purpose].text;
   modelRows();
   put(people, String(state.people));
   if (document.activeElement !== slide) slide.value = String(Math.round((Math.log10(state.people) / TOP) * SLIDE));
@@ -338,10 +380,12 @@ function draw(): void {
   if (shown) for (const s of [count, ownCount]) s.set(shown.cards);
   modeMore();
   assumptions(app.view.load);
+  cardPrice.box.hidden = !shown;
+  if (shown) prices(shown);
   headline(ready());
   $('controls').hidden = !shown;
   back.hidden = !shown || (state.cards === undefined && state.card === undefined && state.mode !== 'own');
-  show($('tiles'), shown?.service && tilesOf(state, app.view, shown as Shown & { service: Service }).map((t) => h('div', { class: 'tile' }, h('span', {}, t.label), h('b', {}, t.value), h('p', {}, t.text))));
+  show($('tiles'), shown?.service && tilesOf(state, app.view, shown as Shown & { service: Service }).map((t) => h('div', { class: 'tile' }, h('span', {}, t.label), h('b', {}, t.value), h('p', {}, t.text), t.prices && h('button', { type: 'button', class: 'link small', onclick: toPrices }, 'Fiyatları değiştir'))));
   show($('notes'), shown && notesOf(app.answer, app.view, shown).map((t) => h('li', {}, t)));
   scene(ready());
   panel(ready());

@@ -41,9 +41,16 @@ export interface State {
   own: Partial<Record<OwnKey, number>>;
   /** A step's time over the computed one, measured on the visitor's own card. */
   pace?: number;
+  /** Prices the visitor was quoted, dollars, by card (`cardKey`): to buy one, and to rent one for an hour. */
+  prices: Record<Pay, Record<string, number>>;
+  /** What a server costs without its cards: 0 for those who have one. */
+  serverUsd?: number;
 }
 
-export const START: State = { purpose: 'chat', people: 200, mode: 'advise', usd: 50_000, pay: 'buy', own: {} };
+/** A card in an address: its id without the compute capability at the end ("l40s" of "l40s@8.9"). */
+export const cardKey = (id: string): string => id.split('@')[0] as string;
+
+export const START: State = { purpose: 'chat', people: 200, mode: 'advise', usd: 50_000, pay: 'buy', own: {}, prices: { buy: {}, rent: {} } };
 
 export const MOST_PEOPLE = 1_000_000;
 export const MOST_CARDS = 10_000;
@@ -52,6 +59,10 @@ const PACE = [0.2, 5] as const;
 const PURPOSE_WORD: Record<Purpose, string> = { chat: 'sohbet', documents: 'belge', code: 'kod' };
 const MODE_WORD: Record<Mode, string> = { advise: 'oner', own: 'kartim', budget: 'butce' };
 const PAY_WORD: Record<Pay, string> = { buy: 'al', rent: 'kirala' };
+const PRICE_WORD: Record<Pay, string> = { buy: 'fiyat', rent: 'kira' };
+/** Least and most taken, dollars. */
+const PRICE = { buy: [1, 1e7], rent: [0.001, 10_000], server: [0, 1e7] } as const;
+export const priceWithin = (of: keyof typeof PRICE, value: unknown): number | undefined => within(value, PRICE[of][0], PRICE[of][1]);
 
 /** A number between two others, or undefined for anything else. */
 export function within(value: unknown, least: number, most: number): number | undefined {
@@ -68,15 +79,31 @@ export function addressOf(s: State): string {
   q.set('is', PURPOSE_WORD[s.purpose]);
   q.set('kisi', String(s.people));
   if (s.mode !== START.mode) q.set('secim', MODE_WORD[s.mode]);
-  if (s.card) q.set('kart', s.card);
+  if (s.card) q.set('kart', cardKey(s.card));
   if (s.cards) q.set('adet', String(s.cards));
   if (s.mode === 'budget') q.set('butce', String(s.usd));
   if (s.pay !== START.pay) q.set('odeme', PAY_WORD[s.pay]);
   if (s.thinks !== undefined) q.set('dusunme', s.thinks ? '1' : '0');
   for (const key of OWN_KEYS) if (s.own[key] !== undefined) q.set(OWN[key][0], String(s.own[key]));
   if (s.pace) q.set('kat', String(s.pace));
-  // Names stay readable: a slash and an at sign are allowed after the '#'.
-  return q.toString().replaceAll('%2F', '/').replaceAll('%40', '@');
+  for (const pay of ['buy', 'rent'] as const) {
+    const prices = Object.entries(s.prices[pay]);
+    if (prices.length) q.set(PRICE_WORD[pay], prices.map(([card, usd]) => `${card}:${usd}`).join(','));
+  }
+  if (s.serverUsd !== undefined) q.set('sunucu', String(s.serverUsd));
+  // Names stay readable: these are allowed after the '#'.
+  return q.toString().replaceAll('%2F', '/').replaceAll('%3A', ':').replaceAll('%2C', ',');
+}
+
+/** "l40s:9000,h100:25000" as prices by card. */
+function pricesOf(text: string | null, pay: Pay): Record<string, number> {
+  return Object.fromEntries(
+    (text ?? '').split(',').flatMap((part) => {
+      const [, card, value] = /^([\w-]{1,80}):([\d.]+)$/.exec(part.trim()) ?? [];
+      const usd = priceWithin(pay, value ?? '');
+      return card && usd !== undefined ? [[card, usd]] : [];
+    }),
+  );
 }
 
 const keyOf = <K extends string>(words: Record<K, string>, word: string | null): K | undefined => (Object.keys(words) as K[]).find((k) => words[k] === word);
@@ -95,6 +122,7 @@ export function stateOf(address: string): State {
   const cards = number('adet', 1, MOST_CARDS);
   const pace = number('kat', ...PACE);
   const thinks = q.get('dusunme');
+  const serverUsd = number('sunucu', ...PRICE.server);
   return {
     ...(model ? { model } : {}),
     purpose: keyOf(PURPOSE_WORD, q.get('is')) ?? START.purpose,
@@ -107,6 +135,8 @@ export function stateOf(address: string): State {
     ...(thinks === '1' || thinks === '0' ? { thinks: thinks === '1' } : {}),
     own,
     ...(pace ? { pace } : {}),
+    prices: { buy: pricesOf(q.get(PRICE_WORD.buy), 'buy'), rent: pricesOf(q.get(PRICE_WORD.rent), 'rent') },
+    ...(serverUsd === undefined ? {} : { serverUsd }),
   };
 }
 

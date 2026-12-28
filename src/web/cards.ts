@@ -6,7 +6,7 @@
  *  - memory bandwidth, tensor TFLOPS and NVLink: Epoch AI's machine-learning hardware table (CC BY);
  *  - the memory bandwidth of cards that table does not have (GeForce and most workstation ones), and whether a card
  *    exists as a board of its own: Wikipedia's list of NVIDIA's cards (CC BY-SA);
- *  - what an hour of a card costs at the clouds that rent it: the price lists SkyPilot collects every few hours (rent.ts).
+ *  - what an hour of a card costs at the clouds that rent it: GetDeploying's open dataset (CC BY, rent.ts).
  *
  * What none publishes follows from the chip by rule, always on the careful side (comments below). A card without a
  * known bandwidth has no speed estimate and is not offered.
@@ -283,7 +283,7 @@ export async function liveCards(get: typeof fetch): Promise<Card[]> {
     if (!res.ok) throw new Error(`${new URL(url).hostname} returned HTTP ${res.status}`);
     return res.text();
   };
-  // Without the third table the cards only it has are missing; without the price lists, what they cost to rent.
+  // Without the third table the cards only it has are missing; without the rental prices, what they cost to rent.
   const [skus, specs, more, rented] = await Promise.all([
     text(SKU_URLS[0]).catch(() => text(SKU_URLS[1])),
     text(SPECS_URL),
@@ -293,7 +293,7 @@ export async function liveCards(get: typeof fetch): Promise<Card[]> {
   const cards = joinCards(skus, specs, more);
   if (!cards.some((c) => c.proposed)) throw new Error('the GPU tables changed form: no card could be read');
   return cards.map((c) => {
-    const rent = rented(c.gpu.nominalGB, (name) => isSame({ name: c.gpu.name }, tokens(name)));
+    const rent = rented((name) => isSame({ name: c.gpu.name }, tokens(name)));
     return rent ? { ...c, rent } : c;
   });
 }

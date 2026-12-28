@@ -22,6 +22,8 @@ export interface ModelProfile {
   headParams: number;
   /** Every parameter of the text model (embeddings and all experts included). */
   totalParams: number;
+  /** Of totalParams: lookup tables of word groups, which the engine keeps in the server's own memory (weights-exact.ts). */
+  tableParams: number;
   /** Attention per layer group: query heads × (key + value dims), and the window of sliding layers. */
   attention: { layers: number; headDims: number; window?: number }[];
   /** Recurrent layers: state bytes per sequence (read and written every decode step). */
@@ -56,6 +58,7 @@ export function modelProfile(tensors: readonly TensorInfo[], shape: LoadShape, f
   let activeParams = 0;
   let routedParams = 0;
   let totalParams = 0;
+  let tableParams = 0;
   let headParams = 0;
   let embedParams = 0;
   const mxScaled = new Set(tensors.flatMap((t) => (t.dtype === 'F8_E8M0' ? [t.name.replace(/\.(weight_)?scale$/, '.weight')] : [])));
@@ -70,6 +73,7 @@ export function modelProfile(tensors: readonly TensorInfo[], shape: LoadShape, f
     const isWeight = (fused || /(weight|weight_packed|qweight|blocks)$/.test(t.name)) && !/scale|zero/.test(t.name);
     const params = isWeight ? tensorParams(t, mxScaled.has(t.name)) : 0;
     totalParams += params;
+    if (role === 'host') tableParams += params;
     const routed = (EXPERT_RE.test(t.name) || fused) && !SHARED_RE.test(t.name);
     if (routed) {
       routedExpertBytes += bytes;
@@ -106,6 +110,7 @@ export function modelProfile(tensors: readonly TensorInfo[], shape: LoadShape, f
     activeParams,
     headParams,
     totalParams,
+    tableParams,
     attention,
     recurrentStateBytes: rs ? layout.recurrentLayers * (rs.convElems * rs.convBytes + rs.ssmElems * rs.ssmBytes) : 0,
     recurrentLayers: rs ? layout.recurrentLayers : 0,

@@ -5,10 +5,11 @@
 import { arrivalRate, type Load, type Purpose } from '../sizing/load';
 import { SLOWER, type Limit, type Verdict } from '../sizing/size';
 import { stepUs } from '../sizing/step';
-import { partsOf, type Service } from '../sizing/advice';
+import { costOf, partsOf, type Service } from '../sizing/advice';
 import type { CardAnswer, ModelAnswer, ModelInfo, Problem } from '../web/model';
-import { monthsToEven, type Obstacle, type Shown, type View } from './view';
-import type { State } from './state';
+import { MONTH, monthsToEven, type Obstacle, type Shown, type View } from './view';
+import { cardKey, type State } from './state';
+import type { Traffic } from './traffic';
 
 export const num = (x: number, digits = 0): string => x.toLocaleString('tr-TR', { maximumFractionDigits: digits });
 /** An estimate is good for two figures: 1.069 is said as 1.100. */
@@ -21,6 +22,11 @@ export const percent = (share: number): string => `%${num(share * 100)}`;
 export const WORDS = 0.5;
 const READING = 3.5;
 export const words = (tokens: number): string => rough(tokens * WORDS);
+
+/** What speed is told in: words, as they are read; tokens for those whose tools write code. */
+export const UNIT: Record<Purpose, { name: string; each: number }> = { chat: { name: 'kelime', each: WORDS }, documents: { name: 'kelime', each: WORDS }, code: { name: 'token', each: 1 } };
+/** "54 kelime", for tokens a second. */
+export const fast = (tokS: number, purpose: Purpose): string => `${rough(tokS * UNIT[purpose].each)} ${UNIT[purpose].name}`;
 
 export function seconds(s: number): string {
   if (s < 0.95) return `${num(Math.max(0.1, s), 1)} sn`;
@@ -75,7 +81,7 @@ export const VERDICT: Record<Verdict, { icon: string; title: string }> = {
 const pieces = (cards: number, name: string) => `${num(cards)} adet ${name}`;
 
 /** Why a number of cards cannot do the work at all, and what would help. */
-export function obstacleText(o: Obstacle, l: Load): string {
+export function obstacleText(o: Obstacle, l: Load, purpose: Purpose): string {
   switch (o.why) {
     case 'engine':
       return 'vLLM bu modeli bu kartta çalıştıramıyor: gereken hesap yöntemi bu kart kuşağı için yazılmamış.';
@@ -88,7 +94,7 @@ export function obstacleText(o: Obstacle, l: Load): string {
     case 'memory':
       return 'Model sığıyor, ama konuşmalar için yer kalmıyor. Belleği daha büyük bir kart seçin.';
     case 'speed':
-      return `Tek kişi kullansa bile istenen en düşük hıza (${words(l.tokS)} kelime/sn) ulaşılamıyor. Daha hızlı bir kart ya da daha küçük bir model seçin.`;
+      return `Tek kişi kullansa bile istenen en düşük hıza (${fast(l.tokS, purpose)}/sn) ulaşılamıyor. Daha hızlı bir kart ya da daha küçük bir model seçin.`;
     case 'wait':
       return `İlk kelime, istenen süre içinde (${seconds(l.waitS)}) gelmiyor. Daha hızlı bir kart seçin.`;
   }
@@ -98,8 +104,9 @@ export interface Headline {
   title: string;
   verdict?: Verdict;
   text: string;
-  /** The number of cards that would be enough, when the one shown is not (for certain). */
+  /** The number of cards that would be enough, when the one shown is not (for certain), and what they cost when money is the question. */
   fix?: number;
+  fixUsd?: number;
 }
 
 export function headlineOf(s: State, v: View): Headline {
@@ -108,14 +115,15 @@ export function headlineOf(s: State, v: View): Headline {
     const cheapest = v.options[0];
     const enough = cheapest && (cheapest.sure ?? cheapest.likely);
     if (s.mode === 'budget' && cheapest && enough)
-      return { title: 'Bu bütçe yetmiyor', verdict: 'short', text: `En ucuz çözüm ${pieces(enough.cards, cheapest.card.name)}${cheapest.usd === undefined ? '' : `: yaklaşık ${usd(s.pay === 'rent' ? cheapest.usd * 730 : cheapest.usd)}${s.pay === 'rent' ? ' / ay' : ''}`}.` };
+      return { title: 'Bu bütçe yetmiyor', verdict: 'short', text: `En ucuz çözüm ${pieces(enough.cards, cheapest.card.name)}${cheapest.usd === undefined ? '' : `: yaklaşık ${usd(s.pay === 'rent' ? cheapest.usd * MONTH : cheapest.usd)}${s.pay === 'rent' ? ' / ay' : ''}`}.` };
     return { title: 'Önerilen kartların hiçbiri bu işe yetmiyor', verdict: 'short', text: 'Daha küçük bir model seçin ya da varsayımlardan en düşük hızı veya en uzun isteği azaltın.' };
   }
   const { card, cards, service, obstacle, option } = shown;
   const what = pieces(cards, card.name);
   const enough = option.sure?.cards;
-  const fix = enough !== undefined && enough > cards ? { fix: enough } : {};
-  if (!service) return { title: `${what} bu iş için kullanılamaz`, verdict: 'short', text: obstacleText(obstacle as Obstacle, load), ...fix };
+  const fixUsd = enough === undefined || s.mode !== 'budget' ? undefined : costOf(card, enough * (s.pay === 'rent' ? MONTH : 1), s.pay);
+  const fix = enough !== undefined && enough > cards ? { fix: enough, ...(fixUsd === undefined ? {} : { fixUsd }) } : {};
+  if (!service) return { title: `${what} bu iş için kullanılamaz`, verdict: 'short', text: obstacleText(obstacle as Obstacle, load, s.purpose), ...fix };
   const { verdict, fleet } = service;
   if (s.mode === 'budget' && s.cards === undefined && s.card === undefined)
     return { title: `${usd(s.usd)}${s.pay === 'rent' ? ' aylık kira' : ''} ile ${what}`, verdict, text: `En çok kişiye bakan seçenek bu: ${range(fleet.sure, fleet.likely)} kişi. ${ENOUGH[verdict](load.people)}`, ...fix };
@@ -144,6 +152,8 @@ export interface Tile {
   label: string;
   value: string;
   text: string;
+  /** It rests on prices the visitor may know better. */
+  prices?: true;
 }
 
 const NEVER = 'İstekler, bitirildiklerinden hızlı geliyor: sıra hiç erimez.';
@@ -151,46 +161,57 @@ const NEVER = 'İstekler, bitirildiklerinden hızlı geliyor: sıra hiç erimez.
 export function tilesOf(s: State, v: View, shown: Shown & { service: Service }): Tile[] {
   const { load } = v;
   const { fleet, usual } = shown.service;
-  const out: Tile[] = [{ label: 'Kaç kişiye yeter', value: range(fleet.sure, fleet.likely), text: s.pace ? 'Alt sayı, kendi ölçümünüze küçük bir pay bırakır.' : `Alt sayı, sunucu hesaptan ${percent(v.slower - 1)} yavaş çıksa bile yeter.` }];
   const agent = s.purpose === 'code';
-  if (!usual.settles) out.push({ label: 'Yoğun anda hız', value: '—', text: NEVER }, { label: agent ? 'Bir adımın süresi' : 'İlk kelimeye kadar', value: '—', text: 'Bekleme sürekli uzar.' });
-  else if (agent) {
-    out.push(
-      { label: 'Yoğun anda hız', value: `${rough(usual.tokS)} token/sn`, text: `Her geliştiricinin aracı için; çoğu zaman ${rough(usual.usualTokS)}.` },
-      { label: 'Bir adımın süresi', value: seconds(usual.firstS + load.answer / usual.usualTokS), text: `Aracın her sorusu ortalama bu kadar sürer; ilk kelime ${seconds(usual.firstS)} içinde gelir.` },
-    );
-  } else {
-    const thinking = load.thinking / usual.usualTokS;
-    out.push(
-      { label: 'Yoğun anda hız', value: `${words(usual.tokS)} kelime/sn`, text: `Okuma hızının yaklaşık ${rough((usual.tokS * WORDS) / READING)} katı; çoğu zaman ${words(usual.usualTokS)}.` },
-      thinking > 1
-        ? { label: 'Cevabın başlaması', value: seconds(usual.firstS + thinking), text: `Bunun yaklaşık ${seconds(thinking)} kadarında model cevaptan önce düşünür.` }
-        : { label: 'İlk kelimeye kadar', value: seconds(usual.firstS), text: 'Soru uzadıkça artar.' },
-    );
-  }
-  out.push(costTile(s, shown));
-  return out;
+  const reach: Tile = { label: 'Kaç kişiye yeter', value: range(fleet.sure, fleet.likely), text: s.pace ? 'Alt sayı, kendi ölçümünüze küçük bir pay bırakır.' : `Alt sayı, sunucu hesaptan ${percent(v.slower - 1)} yavaş çıksa bile yeter.` };
+  const last = s.mode === 'own' ? powerTile(shown) : costTile(s, shown);
+  const speed = 'Yoğun anda hız';
+  if (!usual.settles) return [reach, { label: speed, value: '—', text: NEVER }, { label: agent ? 'Bir adımın süresi' : 'İlk kelimeye kadar', value: '—', text: 'Bekleme sürekli uzar.' }, last];
+  const often = `çoğu zaman ${rough(usual.usualTokS * UNIT[s.purpose].each)}`;
+  const value = `${fast(usual.tokS, s.purpose)}/sn`;
+  if (agent)
+    return [
+      reach,
+      { label: speed, value, text: `Her geliştiricinin aracı için; ${often}.` },
+      { label: 'Bir adımın süresi', value: seconds(usual.firstS + load.answer / usual.tokS), text: `Araç bir iş için modele onlarca kez sorar; her soru en yoğun anda ortalama bu kadar sürer. İlk ${seconds(usual.firstS)} okumaya gider.` },
+      last,
+    ];
+  const thinking = load.thinking / usual.tokS;
+  return [
+    reach,
+    { label: speed, value, text: `Okuma hızının yaklaşık ${rough((usual.tokS * WORDS) / READING)} katı; ${often}.` },
+    thinking > 1
+      ? { label: 'Cevabın başlaması', value: seconds(usual.firstS + thinking), text: `Soru ${seconds(usual.firstS)} içinde okunur; model sonra yaklaşık ${seconds(thinking)} düşünür.` }
+      : { label: 'İlk kelimeye kadar', value: seconds(usual.firstS), text: 'Soru uzadıkça artar.' },
+    last,
+  ];
 }
 
 /** Kilowatts of the cards at full load. */
 export const kilowatts = (card: Pick<CardAnswer, 'powerW'>, cards: number): string => `${num((card.powerW * cards) / 1000, 1)} kW`;
 
+/** For those who have the cards already: what they draw. */
+const powerTile = ({ card, cards }: Shown): Tile => ({ label: 'Elektrik', value: `en çok ${kilowatts(card, cards)}`, text: `Hiç durmadan tam güçte çalışsalar ayda ${rough((card.powerW * cards * MONTH) / 1000)} kWh; sunucu ve soğutma hariç.` });
+
 function costTile(s: State, shown: Shown): Tile {
-  const { buyUsd, rentUsd, card, cards } = shown;
-  const even = monthsToEven(shown);
-  if (s.pay === 'rent')
-    return rentUsd === undefined
-      ? { label: 'Aylık kira', value: '—', text: `Baktığımız bulutlarda bu kartı kiralayan yok. Satın alma: ${usd(buyUsd)}.` }
-      : { label: 'Aylık kira', value: usd(rentUsd), text: `Kart başına saatte ${usd(rentUsd / cards / 730)}. ${even === undefined ? '' : `Satın almak (${usd(buyUsd)}) yaklaşık ${num(even)} ayda kendini öder; elektrik ve sunucu hariç.`}` };
-  return { label: 'Kartların bedeli', value: usd(buyUsd), text: `Liste fiyatı; sunucu ve elektrik (en çok ${kilowatts(card, cards)}) hariç.${rentUsd === undefined ? '' : ` Kiralansa ayda ${usd(rentUsd)}.`}` };
+  const { buyUsd, rentUsd, card, cards, purchase } = shown;
+  const own = s.prices[s.pay][cardKey(card.id)] !== undefined;
+  if (s.pay === 'rent') {
+    if (rentUsd === undefined || !card.rent) return { label: 'Aylık kira', value: '—', text: `Baktığımız firmalarda bu kartı kiralayan yok. Satın alma: ${usd(buyUsd)}.` };
+    const { usual, low, clouds } = card.rent;
+    const from = own ? 'sizin fiyatınız' : clouds > 1 ? `${num(clouds)} firmanın ortası, en ucuzu ${usd(low)}` : 'tek firma';
+    return { label: 'Aylık kira', value: usd(rentUsd), text: `Kart başına saatte ${usd(usual)} (${from}). Satın almak (${usd(buyUsd)}) yaklaşık ${num(monthsToEven({ buyUsd, rentUsd }) as number)} ayda kendini öder; elektrik hariç.`, prices: true };
+  }
+  const { serversUsd, servers } = purchase;
+  const parts = [`${num(purchase.cards)} kart ${usd(purchase.cardsUsd)} (${own ? 'sizin fiyatınız' : 'liste fiyatı'})`, serversUsd > 0 ? `${num(servers)} sunucu ${s.serverUsd === undefined ? 'kabaca ' : ''}${usd(serversUsd)}` : 'sunucu sizde'];
+  return { label: 'Satın alma', value: usd(buyUsd), text: `${parts.join(', ')}; elektrik (en çok ${kilowatts(card, cards)}) hariç.${rentUsd === undefined ? '' : ` Kiralansa ayda ${usd(rentUsd)}.`}`, prices: true };
 }
 
 /** What keeps the cards from serving more people. */
-export function limitText(limit: Limit, l: Load, hold: number): string {
+export function limitText(limit: Limit, l: Load, hold: number, purpose: Purpose): string {
   return {
     size: 'Sınırı bellek koyuyor: en uzun istek ancak sığıyor.',
     memory: `Sınırı bellek koyuyor: bir kopyada aynı anda en çok ${num(hold)} konuşmaya yer var.`,
-    speed: `Sınırı hız koyuyor: daha fazla kişide kelimeler saniyede ${words(l.tokS)} kelimenin altına iner.`,
+    speed: `Sınırı hız koyuyor: daha fazla kişide herkesin hızı istenen en düşük hızın (${fast(l.tokS, purpose)}/sn) altına iner.`,
     wait: `Sınırı bekleme koyuyor: daha fazla kişide ilk kelime ${seconds(l.waitS)} sınırını aşar.`,
   }[limit];
 }
@@ -200,7 +221,7 @@ export function notesOf(a: ModelAnswer, v: View, shown: Shown): string[] {
   const { card, cards, service, option } = shown;
   const notes: string[] = [];
   if (service && service.fleet.cards < cards) notes.push(`Model ${num(service.fleet.way.tp)} karta bölündüğü için ${num(cards - service.fleet.cards)} kart boşta kalıyor.`);
-  if (card.soldIn > 1) notes.push(`${card.name} tek tek satılmaz: ${num(card.soldIn)} kartlık sunucu olarak alınır (yaklaşık ${usd(card.soldIn * card.priceUsd)}). Kiralarsanız istediğiniz kadar kart alabilirsiniz.`);
+  if (card.soldIn > 1) notes.push(`${card.name} tek tek satılmaz: ${num(card.soldIn)} kartlık sunucu olarak alınır (yaklaşık ${usd(costOf(card, card.soldIn, 'buy') as number)}). Kiralarsanız istediğiniz kadar kart alabilirsiniz.`);
   if (service && card.partial) notes.push('vLLM bu modeli bu kartta çalıştırıyor, ama daha az denenmiş bir yoldan. Satın almadan önce kiralık bir kartta deneyin.');
   if (service && card.measured && !card.measured.own) notes.push(`${card.name} için yayımlanmış ölçüm yok; süreler aynı kuşaktan ölçülmüş bir karttan, bellek hızı ve işlem gücü oranıyla hesaplandı.`);
   if (service?.fleet.way.small) notes.push('Konuşmalar bellekte yarı boyda (FP8) tutuluyor; başlatma komutuna bunun ayarı eklendi. Cevaplardaki fark çoğu işte görülmez.');
@@ -215,7 +236,7 @@ export interface Reason {
   title: string;
   text: string;
   /** The memory of one card, drawn as a bar under the text. */
-  memory?: { label: string; bytes: number; kind: 'model' | 'work' | 'talk' | 'free' }[];
+  memory?: { label: string; bytes: number; kind: 'model' | 'work' | 'talk' | 'free' | 'missing' }[];
 }
 
 /** What one card of the fleet holds: the model, what the engine keeps, the conversations of the busiest moments, and what is left. */
@@ -240,6 +261,7 @@ export function reasonsOf(s: State, v: View, a: ModelAnswer, shown: Shown & { se
   const perMinute = arrivalRate(load) * 60;
   const stays = usual.firstS + load.answer / Math.max(1, usual.usualTokS);
   const step = (n: number) => stepUs(fleet.way.cost, { writing: n, context: load.prompt + load.answer / 2 }) / 1000;
+  const reading = usual.settles ? 1 - (usual.tokS * step(Math.min(usual.hold, usual.most))) / 1000 : 0;
   const copies = num(fleet.copies);
   const split = fleet.way.tp === 1 ? 'Modelin tamamı bir karta sığıyor; her kart kendi kopyasını çalıştırıyor.' : `Bir kopya ${num(fleet.way.tp)} karta bölünüyor; kartlar her kelimeyi birlikte hesaplıyor.`;
   return [
@@ -256,11 +278,13 @@ export function reasonsOf(s: State, v: View, a: ModelAnswer, shown: Shown & { se
     },
     {
       title: 'Hız: kart her adımda herkese birer parça yazar',
-      text: `Bir adım tek kişi varken ${num(step(1), 1)} milisaniye${usual.settles && usual.most > 1 ? `, ${num(usual.most)} kişi varken ${num(step(usual.most), 1)} milisaniye` : ''} sürüyor. Bu yüzden kalabalıkta herkes biraz yavaşlar: tek başına saniyede ${words(usual.aloneTokS)} kelime alan kişi${usual.settles ? ` en yoğun anda ${words(usual.tokS)} kelime alır` : ' kalabalıkta sıraya girer'}. İstenen en düşük hız ${words(load.tokS)}.`,
+      text: `Bir adım tek kişi varken ${num(step(1), 1)} milisaniye${usual.settles && usual.most > 1 ? `, ${num(usual.most)} kişi varken ${num(step(usual.most), 1)} milisaniye` : ''} sürüyor.${
+        reading > 0.1 ? ` Yoğun anda kart, zamanının yaklaşık ${percent(reading)} kadarını da araya giren yeni istekleri okumaya harcıyor.` : ''
+      } Bu yüzden kalabalıkta herkes biraz yavaşlar: tek başına saniyede ${fast(usual.aloneTokS, s.purpose)} alan kişi${usual.settles ? ` en yoğun anda ${fast(usual.tokS, s.purpose)} alır` : ' kalabalıkta sıraya girer'}. İstenen en düşük hız ${fast(load.tokS, s.purpose)}.`,
     },
     {
       title: 'Kaç kart',
-      text: `${split} Bir kopya rahatça ${rough(fleet.sure / fleet.copies)} kişiye bakıyor; ${copies} kopya, ${num(fleet.cards)} kart ediyor${fleet.servers > 1 ? ` (${num(fleet.servers)} sunucu)` : ''}. ${limitText(fleet.limit, load, usual.hold)}`,
+      text: `${split} Bir kopya rahatça ${rough(fleet.sure / fleet.copies)} kişiye bakıyor; ${copies} kopya, ${num(fleet.cards)} kart ediyor${fleet.servers > 1 ? ` (${num(fleet.servers)} sunucu)` : ''}. ${limitText(fleet.limit, load, usual.hold, s.purpose)}`,
     },
     {
       title: s.pace ? 'Kendi ölçümünüz' : 'Neden pay bırakıyoruz',
@@ -271,10 +295,45 @@ export function reasonsOf(s: State, v: View, a: ModelAnswer, shown: Shown & { se
   ];
 }
 
-/** A line about the model: "117 milyar parametre · 4 bit (MXFP4) · ModelScope". */
+/** Why the cards shown cannot do the work, and by how much the model is too large for them. */
+export function whyNot(s: State, v: View, a: ModelAnswer, shown: Shown): Reason[] {
+  const { card, cards } = shown;
+  const obstacle = shown.obstacle as Obstacle;
+  const text = obstacleText(obstacle, v.load, s.purpose);
+  if (obstacle.why !== 'fit') return [{ title: 'Bu kart neden olmuyor', text }];
+  const least = [...card.ways].sort((x, y) => x.tp - y.tp)[0];
+  // Read from the ways when there is one; else the size of the files is all there is to go by.
+  const need = least ? least.tp * (least.weights + least.kept) : (a.model.filesGB - a.model.hostGB) * 1e9;
+  const have = (least ? cards : card.perServer) * card.memory;
+  const reasons: Reason[] = [
+    {
+      title: 'Model belleğe sığmıyor',
+      text: `Çalışması için modelin tamamı kartların belleğinde durmalı: yaklaşık ${gb(need)}. ${least ? `Seçtiğiniz ${pieces(cards, card.name)}` : `Bir sunucuya takılabilen ${pieces(card.perServer, card.name)}`} ${gb(have)} veriyor.`,
+      memory: [{ label: 'Karta sığan', bytes: Math.min(need, have), kind: 'model' }, { label: 'Sığmayan', bytes: Math.max(0, need - have), kind: 'missing' }],
+    },
+  ];
+  if (least) reasons.push({ title: 'Bölünebilir, ama kendi kurallarıyla', text: `Model 1, 2, 4 ya da 8 karta eşit bölünür. Bu kartta en az ${num(least.tp)} parça gerekiyor; o zaman kart başına ${gb(least.weights)} model düşüyor, kalan yer konuşmalara kalıyor.` });
+  return reasons;
+}
+
+/** What the moving picture shows, for those who cannot make it out by looking. */
+export function sceneOf(t: Pick<Traffic, 'each' | 'speed' | 'drowning' | 'copies' | 'runs'>, shown: Shown & { service: Service }): { title: string; text: string } {
+  const { tp } = shown.service.fleet.way;
+  const { length } = t.runs;
+  const parts = [
+    `Hesabın canlandırması, ${t.speed > 1 ? `${num(t.speed)} kat hızlandırılmış` : 'gerçek hızında'}. Soldaki her ${t.each > 1.05 ? `nokta yaklaşık ${rough(t.each)} kişi` : 'şekil bir kişi'}; yeşiller cevap alıyor.`,
+    'Her istek yer varsa karta gider, yoksa sırada bekler. Karttaki kutular yazılan cevaplardır; doldukça biterler.',
+    ...(tp > 1 ? [`Bir kopya için ${num(tp)} kart birlikte çalışıyor.`] : []),
+    ...(t.copies > length ? [`${num(t.copies)} ${tp > 1 ? 'kopyadan' : 'karttan'} ${num(length)} tanesi gösteriliyor.`] : []),
+    ...(t.drowning ? ['İstekler, bitirildiklerinden hızlı geliyor: sıra hiç erimiyor.'] : []),
+  ];
+  return { title: t.drowning ? 'En yoğun dakikalarda sıra böyle büyür' : 'En yoğun dakikalar böyle geçer', text: parts.join(' ') };
+}
+
+/** A line about the model: "117 milyar parametre · 4 bit (MXFP4) · cevaptan önce düşünür". */
 export function modelLine(m: ModelInfo): string {
   const size = m.paramsB >= 1000 ? `${num(m.paramsB / 1000, 2)} trilyon` : `${rough(m.paramsB)} milyar`;
-  return [`${size} parametre`, FORMAT[m.format] ?? m.format, m.thinks && 'cevaptan önce düşünür', m.vision && 'görsel de okur', m.source].filter(Boolean).join(' · ');
+  return [`${size} parametre`, FORMAT[m.format] ?? m.format, m.thinks && 'cevaptan önce düşünür', m.vision && 'görsel de okur'].filter(Boolean).join(' · ');
 }
 
 /** The command that starts one copy. */

@@ -3,11 +3,13 @@
  * answers, a finished answer flies back. Where each request is comes from the simulation (../traffic.ts); here each one
  * is only drawn on its way there.
  */
+import { num } from '../text';
 import { momentOf, type Run, type Traffic } from '../traffic';
 
 /** What one copy looks like, and the shares of a card's memory that never change. */
 export interface Look {
-  /** Cards a copy is split over. */
+  /** The card, and how many of them a copy is split over. */
+  card: string;
   tp: number;
   model: number;
   work: number;
@@ -43,17 +45,31 @@ interface Box {
   h: number;
 }
 
+interface Point {
+  x: number;
+  y: number;
+}
+
 interface Plan {
   wide: boolean;
   height: number;
-  people: { x: number; y: number }[];
+  people: Point[];
+  /** Width of the place of a person: a small figure while there is room for one, else a dot. */
+  size: number;
   lane: Box;
   copies: Box[];
   cells: Box[][];
-  titles: { text: string; x: number; y: number }[];
+  titles: (Point & { text: string })[];
 }
 
 const MOST_CELLS = 96;
+/** The narrowest place a person is drawn in as a figure; a place is this much higher than wide. */
+const FIGURE = 12.5;
+const TALL = 1.36;
+/** A person of the crowd, the widest place. */
+const WIDEST = 25;
+/** Seconds somebody shows that the answer has come. */
+const GLAD = 0.45;
 /** Width of the memory's drawing. */
 const TANK = 24;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -90,30 +106,35 @@ function grid(box: Box, count: number): Box[] {
   return Array.from({ length: count }, (_, i) => ({ x: box.x + (i % columns) * (w + gap), y: y0 + Math.floor(i / columns) * (h + gap), w, h }));
 }
 
+/** Places for `count` people, as large as fits. */
+function crowd(box: Box, count: number): { places: Point[]; size: number } {
+  for (let size = WIDEST; ; size *= 0.98) {
+    const high = size >= FIGURE ? size * TALL : size;
+    const columns = Math.floor(box.w / size);
+    const rows = Math.ceil(count / columns);
+    if (rows * high > box.h) continue;
+    const across = Math.min(columns, count);
+    const [x0, y0] = [box.x + (box.w - across * size) / 2 + size / 2, box.y + (box.h - rows * high) / 2 + high / 2];
+    return { size, places: Array.from({ length: count }, (_, i) => ({ x: x0 + (i % columns) * size, y: y0 + Math.floor(i / columns) * high })) };
+  }
+}
+
 /** Where everything is, for a canvas `w` wide. */
 function planOf(w: number, t: Traffic, cells: number): Plan {
   const wide = w >= 600;
   const n = t.runs.length;
   const height = wide ? (n > 4 ? 380 : 320) : n > 2 ? 560 : 480;
   const top = 26;
-  const people: Plan['people'] = [];
-  const figures = (box: Box) => {
-    const step = { x: 25, y: 34 };
-    const columns = Math.max(1, Math.min(t.figures, Math.floor(box.w / step.x)));
-    const rows = Math.ceil(t.figures / columns);
-    const dy = Math.min(step.y, box.h / rows);
-    const [x0, y0] = [box.x + (box.w - columns * step.x) / 2 + step.x / 2, box.y + (box.h - rows * dy) / 2 + dy / 2];
-    for (let i = 0; i < t.figures; i++) people.push({ x: x0 + (i % columns) * step.x, y: y0 + Math.floor(i / columns) * dy });
-  };
+  let people: ReturnType<typeof crowd>;
   let lane: Box;
   let area: Box;
   if (wide) {
     const pw = Math.min(200, w * 0.25);
-    figures({ x: 0, y: top, w: pw, h: height - top });
+    people = crowd({ x: 0, y: top, w: pw, h: height - top - 2 }, t.figures);
     lane = { x: pw + 26, y: top, w: 74, h: height - top - 2 };
     area = { x: lane.x + lane.w + 26, y: top, w: w - lane.x - lane.w - 27, h: height - top - 2 };
   } else {
-    figures({ x: 0, y: top, w, h: 108 });
+    people = crowd({ x: 0, y: top, w, h: 108 }, t.figures);
     lane = { x: 1, y: top + 140, w: w - 2, h: 40 };
     area = { x: 1, y: lane.y + lane.h + 34, w: w - 2, h: height - lane.y - lane.h - 36 };
   }
@@ -125,14 +146,15 @@ function planOf(w: number, t: Traffic, cells: number): Plan {
   return {
     wide,
     height,
-    people,
+    people: people.places,
+    size: people.size,
     lane,
     copies,
     cells: copies.map((b) => grid({ x: b.x + TANK + 26, y: b.y + 32, w: b.w - TANK - 40, h: b.h - 44 }, cells)),
     titles: [
-      { text: 'Kişiler', x: 1, y: 12 },
+      { text: `${num(t.figures * t.each)} kişi`, x: 1, y: 12 },
       { text: 'Sıra', x: lane.x, y: lane.y - 14 },
-      { text: t.copies > n ? `Kartlar (${n} / ${t.copies.toLocaleString('tr-TR')} kopya)` : 'Kartlar', x: area.x, y: area.y - 14 },
+      { text: 'Kartlar', x: area.x, y: area.y - 14 },
     ],
   };
 }
@@ -141,7 +163,9 @@ export function stageOf(canvas: HTMLCanvasElement, onMoment: (c: Counters) => vo
   const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   let traffic: Traffic | undefined;
-  let look: Look = { tp: 1, model: 0, work: 0 };
+  let look: Look = { card: '', tp: 1, model: 0, work: 0 };
+  /** The crowd at rest, drawn once. */
+  const resting = document.createElement('canvas');
   let plan: Plan | undefined;
   let colors = {} as Colors;
   let group = 1;
@@ -175,6 +199,7 @@ export function stageOf(canvas: HTMLCanvasElement, onMoment: (c: Counters) => vo
     canvas.height = Math.round(plan.height * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     readColors();
+    rest();
     for (const s of sprites.values()) {
       const to = target(s, 0);
       [s.x, s.y] = [to.x, to.y];
@@ -182,14 +207,14 @@ export function stageOf(canvas: HTMLCanvasElement, onMoment: (c: Counters) => vo
   };
 
   /** Where a request belongs now; `place`: its place in the lane. */
-  const target = (s: Sprite, place: number): { x: number; y: number } => {
+  const target = (s: Sprite, place: number): Point => {
     const p = plan as Plan;
     if (s.state === 'running') {
       const list = p.cells[s.run] as Plan['cells'][number];
       const c = list[Math.min(list.length - 1, Math.floor(s.slot / group))] as (typeof list)[number];
       return { x: c.x + c.w / 2, y: c.y + c.h / 2 };
     }
-    if (s.state === 'back') return p.people[(traffic as Traffic).runs[s.run]?.person[s.request] as number] as { x: number; y: number };
+    if (s.state === 'back') return p.people[(traffic as Traffic).runs[s.run]?.person[s.request] as number] as Point;
     const { lane } = p;
     if (p.wide) return { x: lane.x + 13 + (place % 4) * 16, y: lane.y + 16 + Math.floor(place / 4) * 16 };
     const columns = Math.floor((lane.w - 14) / 16);
@@ -198,6 +223,14 @@ export function stageOf(canvas: HTMLCanvasElement, onMoment: (c: Counters) => vo
   const laneHolds = () => {
     const { lane, wide } = plan as Plan;
     return wide ? 4 * Math.floor((lane.h - 40) / 16) : 2 * Math.floor((lane.w - 14) / 16);
+  };
+
+  /** What stands over a copy: the card, when it is the only one; else its number. */
+  const nameOf = (r: number, roomy: boolean): string => {
+    const { copies } = traffic as Traffic;
+    if (look.tp === 1) return copies === 1 ? look.card : `${r + 1}. kart`;
+    if (copies === 1) return `${look.tp} kart birlikte`;
+    return `${r + 1}. kopya${roomy ? `, ${look.tp} kart` : ''}`;
   };
 
   /** Moves the simulation to `atUs` and every request to its state there. */
@@ -210,7 +243,7 @@ export function stageOf(canvas: HTMLCanvasElement, onMoment: (c: Counters) => vo
       present.add(key);
       let s = sprites.get(key);
       if (!s) {
-        const start = p.people[(t.runs[run] as Run).person[request] as number] as { x: number; y: number };
+        const start = p.people[(t.runs[run] as Run).person[request] as number] as Point;
         s = { run, request, x: start.x, y: start.y, slot: -1, state };
         sprites.set(key, s);
       }
@@ -250,17 +283,34 @@ export function stageOf(canvas: HTMLCanvasElement, onMoment: (c: Counters) => vo
     ctx.roundRect(b.x, b.y, b.w, b.h, r);
   };
 
-  const figure = (x: number, y: number, color: string, size: number) => {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(x, y - 6 * size, 4.4 * size, 0, 7);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(x - 7.5 * size, y + 8 * size);
-    ctx.quadraticCurveTo(x - 7.5 * size, y, x, y);
-    ctx.quadraticCurveTo(x + 7.5 * size, y, x + 7.5 * size, y + 8 * size);
-    ctx.closePath();
-    ctx.fill();
+  /** A person of the crowd: head and shoulders, or a dot where there is no room for them. */
+  const person = (on: CanvasRenderingContext2D, { x, y }: Point, color: string, lift = 1) => {
+    const { size } = plan as Plan;
+    on.fillStyle = color;
+    on.beginPath();
+    if (size < FIGURE) {
+      on.arc(x, y, size * 0.36 * lift, 0, 7);
+      on.fill();
+      return;
+    }
+    const k = (size / WIDEST) * lift;
+    y -= 3 * k;
+    on.arc(x, y - 6 * k, 4.4 * k, 0, 7);
+    on.fill();
+    on.beginPath();
+    on.moveTo(x - 7.5 * k, y + 8 * k);
+    on.quadraticCurveTo(x - 7.5 * k, y, x, y);
+    on.quadraticCurveTo(x + 7.5 * k, y, x + 7.5 * k, y + 8 * k);
+    on.closePath();
+    on.fill();
+  };
+  const rest = () => {
+    const p = plan as Plan;
+    [resting.width, resting.height] = [canvas.width, canvas.height];
+    const on = resting.getContext('2d') as CanvasRenderingContext2D;
+    const ratio = devicePixelRatio || 1;
+    on.setTransform(ratio, 0, 0, ratio, 0, 0);
+    for (const place of p.people) person(on, place, colors.idle);
   };
 
   /** An answer being written: a sheet whose lines fill; still empty while the question is read. */
@@ -354,7 +404,7 @@ export function stageOf(canvas: HTMLCanvasElement, onMoment: (c: Counters) => vo
 
     // Each copy: its cards, its memory, the answers being written.
     const talk = 1 - look.model - look.work;
-    const shares = new Map<number, number[]>();
+    const shares = new Map<number, number>();
     t.runs.forEach((run, r) => {
       const b = p.copies[r] as Box;
       const m = momentOf(run, atUs, from[r]);
@@ -366,8 +416,7 @@ export function stageOf(canvas: HTMLCanvasElement, onMoment: (c: Counters) => vo
       const roomy = b.w > 250;
       if (roomy) ctx.fillText('Bellek', b.x + 12, b.y + 16);
       ctx.textAlign = 'right';
-      const name = `${r + 1}. kopya${roomy && look.tp > 1 ? `, ${look.tp} kart` : ''}`;
-      ctx.fillText(name, b.x + b.w - 12, b.y + 16);
+      ctx.fillText(nameOf(r, roomy), b.x + b.w - 12, b.y + 16);
       ctx.textAlign = 'left';
       // The memory of a card, filled from the bottom.
       const tank = { x: b.x + 12, y: b.y + (roomy ? 30 : 12), w: TANK, h: b.h - (roomy ? 42 : 24) };
@@ -399,8 +448,8 @@ export function stageOf(canvas: HTMLCanvasElement, onMoment: (c: Counters) => vo
       const filled = new Map<number, { sum: number; count: number }>();
       for (const x of m.running) {
         const s = sprites.get(`${r} ${x.request}`);
-        const person = run.person[x.request] as number;
-        shares.set(person, [...(shares.get(person) ?? []), x.share]);
+        const from = run.person[x.request] as number;
+        if (x.request % t.every === 0) shares.set(from, Math.max(shares.get(from) ?? 0, x.share));
         if (!s) continue;
         const to = target(s, 0);
         // Still on its way: drawn as a dot below.
@@ -413,24 +462,32 @@ export function stageOf(canvas: HTMLCanvasElement, onMoment: (c: Counters) => vo
     });
 
     // The people: grey while they read or work, orange while they wait, green while words come.
-    const waits = new Set<number>();
-    for (const s of sprites.values()) if (s.state === 'waiting') waits.add((t.runs[s.run] as Run).person[s.request] as number);
-    p.people.forEach(({ x, y }, i) => {
-      const own = shares.get(i);
-      const until = glad.get(i) ?? 0;
-      const lift = until > 0 ? 1 + 0.22 * Math.sin(Math.min(1, until / 0.45) * Math.PI) : 1;
-      if (until > 0) glad.set(i, until - dt);
-      figure(x, y - 3, own || until > 0 ? colors.s3 : waits.has(i) ? colors.s2 : colors.idle, lift);
-      if (!own) return;
+    ctx.drawImage(resting, 0, 0, canvas.width, canvas.height, 0, 0, canvas.clientWidth, p.height);
+    const small = p.size < FIGURE;
+    const lift = small ? Math.max(1.3, 2.6 / (p.size * 0.36)) : p.size < 18 ? 1.2 : 1;
+    for (const s of sprites.values()) if (s.state === 'waiting' && s.request % t.every === 0) person(ctx, p.people[(t.runs[s.run] as Run).person[s.request] as number] as Point, colors.s2, lift);
+    for (const [i, share] of shares) {
+      const at = p.people[i] as Point;
+      person(ctx, at, colors.s3, lift);
+      if (p.size < 20) continue;
       // How much of the answer is there.
-      const share = Math.max(...own);
+      const wide = 16 * (p.size / WIDEST);
+      const bar = { x: at.x - wide / 2, y: at.y + 8 * (p.size / WIDEST), w: wide, h: 3 };
       ctx.fillStyle = colors.rest;
-      rounded({ x: x - 8, y: y + 8, w: 16, h: 3 }, 1.5);
+      rounded(bar, 1.5);
       ctx.fill();
       ctx.fillStyle = colors.s3;
-      rounded({ x: x - 8, y: y + 8, w: Math.max(1.5, 16 * share), h: 3 }, 1.5);
+      rounded({ ...bar, w: Math.max(1.5, wide * share) }, 1.5);
       ctx.fill();
-    });
+    }
+    for (const [i, until] of glad) {
+      if (until <= 0) {
+        glad.delete(i);
+        continue;
+      }
+      glad.set(i, until - dt);
+      person(ctx, p.people[i] as Point, colors.s3, lift * (1 + 0.35 * Math.sin(Math.min(1, until / GLAD) * Math.PI)));
+    }
 
     // Requests on their way, and those that wait.
     let place = 0;
@@ -442,7 +499,7 @@ export function stageOf(canvas: HTMLCanvasElement, onMoment: (c: Counters) => vo
       s.y += (to.y - s.y) * ease;
       const near = Math.hypot(to.x - s.x, to.y - s.y);
       if (s.state === 'back' && near < 5) {
-        glad.set((t.runs[s.run] as Run).person[s.request] as number, 0.45);
+        if (s.request % t.every === 0) glad.set((t.runs[s.run] as Run).person[s.request] as number, GLAD);
         sprites.delete(key);
         continue;
       }
@@ -508,7 +565,9 @@ export function stageOf(canvas: HTMLCanvasElement, onMoment: (c: Counters) => vo
     } else stop();
   }).observe(canvas);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (!plan) return;
     readColors();
+    rest();
     if (paused) picture();
   });
 

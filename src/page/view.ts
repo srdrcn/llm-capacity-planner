@@ -1,9 +1,9 @@
 /** From what the visitor chose to what the page shows: the proposed cards, the card looked at, and what so many of it do. */
-import { costOf, forBudget, optionOf, ranked, serviceOf, toBuy, useOf, type Option, type Pay, type Service } from '../sizing/advice';
+import { costOf, forBudget, optionOf, purchaseOf, ranked, serviceOf, useOf, type Option, type Pay, type Priced, type Purchase, type Service } from '../sizing/advice';
 import { fewest, type Limit, type Rated } from '../sizing/size';
 import type { Load } from '../sizing/load';
 import type { CardAnswer, ModelAnswer } from '../web/model';
-import { loadOf, MOST_CARDS, paceOf, type State } from './state';
+import { cardKey, loadOf, MOST_CARDS, paceOf, type State } from './state';
 
 /** Hours of a month, for what is rented by the hour. */
 export const MONTH = 730;
@@ -27,12 +27,15 @@ export interface Shown {
   option: Option;
   service?: Service;
   obstacle?: Obstacle;
-  /** Dollars: to buy them, and to rent them for a month. */
+  /** Dollars: to buy them with their servers, and to rent them for a month. */
+  purchase: Purchase;
   buyUsd: number;
   rentUsd?: number;
 }
 
 export interface View {
+  /** Every card, at the visitor's own prices where there are any. */
+  cards: CardAnswer[];
   load: Load;
   slower: number;
   /** The proposed cards, best first. */
@@ -62,27 +65,38 @@ export function shownOf(card: CardAnswer, cards: number, ways: readonly Rated[],
     cards,
     option: optionOf(card, ways, l, pay),
     ...(fleet ? { service: serviceOf(fleet, l, slower) } : { obstacle: obstacleOf(card, ways, cards) }),
-    buyUsd: toBuy(card, cards) * card.priceUsd,
+    purchase: purchaseOf(card, cards),
+    buyUsd: costOf(card, cards, 'buy') as number,
     ...(rentUsd === undefined ? {} : { rentUsd }),
   };
+}
+
+/** The cards of an answer at the visitor's own prices. */
+export function priced(s: Pick<State, 'prices' | 'serverUsd'>, all: readonly CardAnswer[]): (CardAnswer & Priced)[] {
+  return all.map((c) => {
+    const [buy, rent] = [s.prices.buy[cardKey(c.id)], s.prices.rent[cardKey(c.id)]];
+    return { ...c, ...(buy === undefined ? {} : { priceUsd: buy }), ...(rent === undefined ? {} : { rent: { low: rent, usual: rent, clouds: 1 } }), ...(s.serverUsd === undefined ? {} : { serverUsd: s.serverUsd }) };
+  });
 }
 
 export function viewOf(s: State, a: ModelAnswer, rate: Rate): View {
   const load = loadOf(s, a.model);
   const { slower } = paceOf(s);
-  const proposed = a.cards.filter((c) => c.proposed).map((card) => ({ card, ways: rate(card, load) }));
+  const cards = priced(s, a.cards);
+  const proposed = cards.filter((c) => c.proposed).map((card) => ({ card, ways: rate(card, load) }));
   const options = ranked(proposed.map(({ card, ways }) => optionOf(card, ways, load, s.pay)));
   let best = options.flatMap((o) => (countOf(o) === undefined ? [] : [{ card: o.card, cards: countOf(o) as number }]))[0];
   if (s.mode === 'budget') {
     const f = forBudget(proposed, s.pay === 'rent' ? s.usd / MONTH : s.usd, load, s.pay);
     best = f && { card: f.card, cards: f.fleet.cards };
   }
-  const card = a.cards.find((c) => c.id === s.card) ?? best?.card;
-  if (!card) return { load, slower, options };
+  // A link may name a card without the end of its id.
+  const card = (s.card && (cards.find((c) => c.id === s.card) ?? cards.find((c) => cardKey(c.id) === s.card))) || best?.card;
+  if (!card) return { cards, load, slower, options };
   const ways = rate(card, load);
   const usual = s.mode === 'own' ? 1 : card.id === best?.card.id ? best.cards : (countOf(optionOf(card, ways, load, s.pay)) ?? 1);
-  const cards = Math.min(MOST_CARDS, s.cards ?? usual);
-  return { load, slower, options, ...(best ? { best } : {}), shown: shownOf(card, cards, ways, load, s.pay, slower) };
+  const count = Math.min(MOST_CARDS, s.cards ?? usual);
+  return { cards, load, slower, options, ...(best ? { best } : {}), shown: shownOf(card, count, ways, load, s.pay, slower) };
 }
 
 /** A step of the growth table: `times` as many people, and the fewest of the same card that serve them. */

@@ -36,14 +36,56 @@ export function rater(pace: Pace = UNMEASURED): (card: CardAnswer, l: Load) => R
   };
 }
 
+/** What a card costs. `serverUsd`: a server without its cards, when the visitor says what that costs. */
+export type Priced = Pick<CardAnswer, 'soldIn' | 'perServer' | 'memoryGB' | 'priceUsd' | 'rent'> & { serverUsd?: number };
+
 /** Cards one has to buy to have `cards` of them. */
 export const toBuy = (card: Pick<CardAnswer, 'soldIn'>, cards: number): number => Math.ceil(cards / card.soldIn) * card.soldIn;
 
+/**
+ * A server without its cards, dollars: the machine, and its own memory, which should be twice that of its cards. Nobody
+ * publishes these prices as data; the rule is within 15 % of eight complete offers of 2026, from one card to eight of
+ * the largest (docs/web.md).
+ */
+const MACHINE_USD = 8000;
+const RAM_USD = 50;
+const RAM_PER_CARD_GB = 2;
+
+/** What one gets for buying `cards` cards. */
+export interface Purchase {
+  cards: number;
+  servers: number;
+  cardsUsd: number;
+  serversUsd: number;
+}
+
+export function purchaseOf(card: Priced, cards: number): Purchase {
+  const bought = toBuy(card, cards);
+  const servers = Math.ceil(bought / card.perServer);
+  const serversUsd = card.serverUsd === undefined ? servers * MACHINE_USD + bought * card.memoryGB * RAM_PER_CARD_GB * RAM_USD : servers * card.serverUsd;
+  return { cards: bought, servers, cardsUsd: bought * card.priceUsd, serversUsd };
+}
+
 export type Pay = 'buy' | 'rent';
 
-/** Dollars for `cards` cards: to buy them, or for an hour of them; undefined when nobody was found to rent them out. */
-export function costOf(card: Pick<CardAnswer, 'soldIn' | 'priceUsd' | 'rent'>, cards: number, pay: Pay): number | undefined {
-  return pay === 'buy' ? toBuy(card, cards) * card.priceUsd : card.rent && card.rent.usual * cards;
+/** Dollars for `cards` cards: to buy them with their servers, or for an hour of them; undefined when nobody was found to rent them out. */
+export function costOf(card: Priced, cards: number, pay: Pay): number | undefined {
+  if (pay === 'rent') return card.rent && card.rent.usual * cards;
+  const p = purchaseOf(card, cards);
+  return p.cardsUsd + p.serversUsd;
+}
+
+/** The most cards a sum of money pays for. */
+function affordable(card: Priced, usd: number, pay: Pay): number {
+  if (pay === 'rent') return card.rent ? Math.floor(usd / card.rent.usual + 1e-9) : 0;
+  // Another card always costs more, but not always the same: the first one of a server brings the server with it.
+  let [least, most] = [0, Math.floor(usd / (card.priceUsd * card.soldIn) + 1e-9)];
+  while (least < most) {
+    const lots = Math.ceil((least + most) / 2);
+    if ((costOf(card, lots * card.soldIn, 'buy') as number) <= usd) least = lots;
+    else most = lots - 1;
+  }
+  return least * card.soldIn;
 }
 
 /** One card with the fewest of it that are enough. */
@@ -79,8 +121,7 @@ export function ranked(options: readonly Option[]): Option[] {
 export function forBudget(cards: readonly { card: CardAnswer; ways: readonly Rated[] }[], usd: number, l: Load, pay: Pay): { card: CardAnswer; fleet: Fleet; usd: number } | undefined {
   return cards
     .flatMap(({ card, ways }) => {
-      const each = costOf(card, 1, pay);
-      const count = each === undefined ? 0 : Math.floor(usd / each + 1e-9) * (pay === 'buy' ? card.soldIn : 1);
+      const count = affordable(card, usd, pay);
       const fleet = count > 0 ? bestUse(ways, count, card.perServer, l) : undefined;
       return fleet ? [{ card, fleet, usd: costOf(card, fleet.cards, pay) as number }] : [];
     })
@@ -112,8 +153,9 @@ export interface CurvePoint {
 /** How the speed falls as people come: from a few of them to somewhat more than the cards serve. */
 export function curveOf(fleet: Fleet, l: Load, slower = SLOWER, points = 40): CurvePoint[] {
   const most = Math.max(fleet.likely * 1.25, l.people * 1.1, 10);
-  return Array.from({ length: points }, (_, i) => {
-    const people = Math.max(1, Math.round((most * (i + 1)) / points));
+  // The people there are now have a point of their own: the page marks it.
+  const at = new Set([l.people, ...Array.from({ length: points }, (_, i) => Math.max(1, Math.round((most * (i + 1)) / points)))]);
+  return [...at].sort((x, y) => x - y).map((people) => {
     const each = arrivalRate({ ...l, people }) / fleet.copies;
     const [a, b] = [busy(fleet.way, l, each), busy(badCase(fleet.way), l, each, slower)];
     return { people, tokS: a.settles ? a.tokS : 0, badTokS: b.settles ? b.tokS : 0 };

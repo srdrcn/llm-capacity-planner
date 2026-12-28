@@ -1,9 +1,9 @@
 /** The parts below the answer: why, growth, every card, other models, one's own data, the technical side. */
-import { curveOf, optionOf, ranked, type Service } from '../../sizing/advice';
+import { costOf, curveOf, optionOf, ranked, type Service } from '../../sizing/advice';
 import type { CardAnswer, ModelAnswer } from '../../web/model';
 import { paceFrom, readPrinted, testCommand, testOf } from '../measure';
-import { ownWithin, OWN_KEYS, within, type OwnKey, type State } from '../state';
-import { commandOf, day, FORMAT, gb, moment, modelLine, nameOf, num, obstacleText, percent, PROBLEM, range, reasonsOf, rough, TERMS, usd, words, type Reason } from '../text';
+import { cardKey, ownWithin, OWN_KEYS, within, type OwnKey, type State } from '../state';
+import { commandOf, day, fast, FORMAT, gb, moment, modelLine, nameOf, num, obstacleText, percent, PROBLEM, range, reasonsOf, rough, TERMS, usd, whyNot, type Reason } from '../text';
 import { usageOf } from '../usage';
 import { countOf, growthOf, MONTH, viewOf, type Shown, type View } from '../view';
 import { Failure, type App, type Trouble } from './app';
@@ -18,7 +18,7 @@ interface Tab {
 }
 
 const working = (app: Ready): (Shown & { service: Service }) | undefined => (app.view.shown.service ? (app.view.shown as Shown & { service: Service }) : undefined);
-const nothing = () => h('p', { class: 'muted' }, 'Bu seçimle kartlar işi yapamıyor; önce yukarıdaki öneriye dönün.');
+const nothing = () => h('p', { class: 'muted' }, 'Bu kartlar işi yapamadığı için büyüme hesaplanamıyor. “Kartlar” bölümünden yeten bir kart seçin.');
 const link = (text: string, href: string) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
 const copyButton = (text: string) => {
   const b = h('button', { type: 'button', class: 'chip', onclick: () => void navigator.clipboard.writeText(text).then(() => (b.textContent = 'Kopyalandı')) }, 'Kopyala');
@@ -45,8 +45,8 @@ const why: Tab = {
   title: 'Neden?',
   draw(panel, app) {
     const shown = working(app);
-    if (!shown) return show(panel, nothing());
-    show(panel, h('ol', { class: 'why' }, reasonsOf(app.state, app.view, app.answer, shown).map((r) => h('li', {}, h('h3', {}, r.title), h('p', {}, r.text), r.memory && memoryBar(r.memory)))));
+    const reasons = shown ? reasonsOf(app.state, app.view, app.answer, shown) : whyNot(app.state, app.view, app.answer, app.view.shown);
+    show(panel, h('ol', { class: 'why' }, reasons.map((r) => h('li', {}, h('h3', {}, r.title), h('p', {}, r.text), r.memory && memoryBar(r.memory)))));
   },
 };
 
@@ -63,7 +63,7 @@ const growth: Tab = {
     show(
       panel,
       h('p', {}, `${num(shown.cards)} adet ${shown.card.name} kaldıkça, kişi sayısı arttığında herkesin aldığı hız böyle düşer:`),
-      chartOf({ points: curveOf(shown.service.fleet, load, slower), people: load.people, least: load.tokS }, width),
+      chartOf({ points: curveOf(shown.service.fleet, load, slower), people: load.people, least: load.tokS, purpose: app.state.purpose }, width),
       h(
         'table',
         { class: 'fold' },
@@ -100,14 +100,15 @@ function cardRow(app: Ready, card: CardAnswer): { row: HTMLElement; usable: bool
     const { cards: _, ...rest } = app.state;
     app.change({ ...rest, card: card.id, cards: undefined, ...(app.state.mode === 'budget' ? { mode: 'advise' } : {}) });
   };
-  const name = h('td', {}, h('button', { type: 'button', class: 'link', 'aria-current': chosen ? 'true' : undefined, onclick: pick }, card.name), h('small', {}, `${num(card.memoryGB)} GB${card.soldIn > 1 ? ` · ${num(card.soldIn)} kartlık sunucuyla satılır` : ''}${card.partial && count ? ' · az denenmiş yol' : ''}`));
+  const { pay } = app.state;
+  const each = pay === 'buy' ? `tanesi ${usd(card.priceUsd)}` : card.rent ? `saatte ${usd(card.rent.usual)}` : 'kiralayan bulunamadı';
+  const name = h('td', {}, h('button', { type: 'button', class: 'link', 'aria-current': chosen ? 'true' : undefined, onclick: pick }, card.name), h('small', {}, `${num(card.memoryGB)} GB · ${each}${app.state.prices[pay][cardKey(card.id)] === undefined ? '' : ' (sizin fiyatınız)'}${card.soldIn > 1 ? ` · ${num(card.soldIn)} kartlık sunucuyla satılır` : ''}${card.partial && count ? ' · az denenmiş yol' : ''}`));
   if (count === undefined) {
     const least = Math.min(...ways.map((r) => r.way.tp));
     const why = card.blocked === 'engine' || card.blocked === 'unmeasured' ? { why: card.blocked } : ways.length === 0 ? ({ why: 'fit' } as const) : { why: (ways.find((r) => r.way.tp === least) as (typeof ways)[number]).likely.limit };
-    return { usable: false, row: h('tr', { class: chosen ? 'chosen' : undefined }, name, h('td', { colspan: 5 }, h('small', {}, obstacleText(why, load)))) };
+    return { usable: false, row: h('tr', { class: chosen ? 'chosen' : undefined }, name, h('td', { colspan: 5 }, h('small', {}, obstacleText(why, load, app.state.purpose)))) };
   }
   const fleet = o.sure ?? o.likely;
-  const buy = Math.ceil(count / card.soldIn) * card.soldIn * card.priceUsd;
   return {
     usable: true,
     row: h(
@@ -117,7 +118,7 @@ function cardRow(app: Ready, card: CardAnswer): { row: HTMLElement; usable: bool
       h('td', { class: 'n', 'data-label': 'Rahat' }, o.sure ? num(o.sure.cards) : '—'),
       h('td', { class: 'n', 'data-label': 'Ucu ucuna' }, o.likely ? num(o.likely.cards) : '—'),
       h('td', { class: 'n', 'data-label': 'Kişi' }, fleet ? range(fleet.sure, fleet.likely) : '—'),
-      h('td', { class: 'n', 'data-label': 'Satın alma' }, usd(buy)),
+      h('td', { class: 'n', 'data-label': 'Satın alma' }, usd(costOf(card, count, 'buy') as number)),
       h('td', { class: 'n', 'data-label': 'Aylık kira' }, card.rent ? usd(card.rent.usual * MONTH * count) : '—'),
     ),
   };
@@ -128,7 +129,7 @@ const cards: Tab = {
   title: 'Kartlar',
   draw(panel, app) {
     const { load } = app.view;
-    const list = app.answer.cards.filter((c) => allCards || c.proposed || c.id === app.view.shown.card.id);
+    const list = app.view.cards.filter((c) => allCards || c.proposed || c.id === app.view.shown.card.id);
     const order = ranked(list.map((c) => optionOf(c, app.rate(app.answer)(c, load), load, app.state.pay))).map((o) => cardRow(app, o.card));
     show(
       panel,
@@ -143,8 +144,8 @@ const cards: Tab = {
           h('tbody', {}, [...order.filter((r) => r.usable), ...order.filter((r) => !r.usable)].map((r) => r.row)),
         ),
       ),
-      h('p', { style: 'margin-top:12px' }, h('button', { type: 'button', class: 'chip', 'aria-pressed': String(allCards), onclick: () => ((allCards = !allCards), cards.draw(panel, app)) }, allCards ? 'Yalnızca önerilenleri göster' : `Bütün kartları göster (${num(app.answer.cards.length)})`)),
-      h('p', { class: 'small muted' }, 'Fiyatlar kartların yaklaşık liste fiyatıdır. Kira, bu kartı veren küçük bulutların en ucuz tekliflerinin ortasıdır; ayda 730 saat sayılır.'),
+      h('p', { style: 'margin-top:12px' }, h('button', { type: 'button', class: 'chip', 'aria-pressed': String(allCards), onclick: () => ((allCards = !allCards), cards.draw(panel, app)) }, allCards ? 'Yalnızca önerilenleri göster' : `Bütün kartları göster (${num(app.view.cards.length)})`)),
+      h('p', { class: 'small muted' }, 'Satın alma, kartların liste fiyatı ile onları taşıyacak sunucuların kabaca bedelidir; mağazalar liste fiyatından fazlasını isteyebilir. Kira, bu kartı veren firmaların fiyatlarının ortasıdır; ayda 730 saat sayılır. Kendi teklifinizi “Varsayımları değiştir” bölümüne yazabilirsiniz.'),
     );
   },
 };
@@ -202,9 +203,9 @@ const models: Tab = {
         'tr',
         attrs,
         name,
-        h('td', { 'data-label': 'En ucuz çözüm' }, best && v.best ? [`${num(best.cards)} × ${best.card.name}`] : 'önerilen kartlarla olmuyor'),
+        h('td', { class: 'whole', 'data-label': 'En ucuz çözüm' }, best && v.best ? [`${num(best.cards)} × ${best.card.name}`] : 'önerilen kartlarla olmuyor'),
         h('td', { class: 'n', 'data-label': app.state.pay === 'buy' ? 'Bedel' : 'Aylık kira' }, best ? (app.state.pay === 'buy' ? usd(best.buyUsd) : best.rentUsd === undefined ? '—' : usd(best.rentUsd)) : '—'),
-        h('td', { class: 'n', 'data-label': 'Yoğun anda hız' }, best?.service?.usual.settles ? `${words(best.service.usual.tokS)} kelime/sn` : '—'),
+        h('td', { class: 'n', 'data-label': 'Yoğun anda hız' }, best?.service?.usual.settles ? `${fast(best.service.usual.tokS, app.state.purpose)}/sn` : '—'),
         h('td', { class: 'n', 'data-label': `${num(shown.cards)} × ${shown.card.name}` }, mine.service ? `${range(mine.service.fleet.sure, mine.service.fleet.likely)} kişi` : 'sığmaz'),
       );
     };
@@ -292,7 +293,7 @@ const own: Tab = {
       h('p', {}, 'Hesabı en çok sizin kendi verileriniz keskinleştirir. Dosyalar yalnızca tarayıcınızda okunur, hiçbir yere gönderilmez.'),
       h('h3', {}, '1. Kullanım kaydınız varsa'),
       h('p', {}, 'Şimdi kullandığınız yapay zekâ hizmetinin ya da ağ geçidinin (LiteLLM, OpenAI, Anthropic, Langfuse…) kullanım dökümünü seçin: CSV, JSON ya da JSONL. Kim, ne zaman, kaç token yazmış yeter; mesajların içeriği gerekmez.'),
-      h('input', { type: 'file', accept: '.csv,.json,.jsonl,.txt,.tsv', 'aria-label': 'Kullanım kaydı', onchange: (e: Event) => void (e.target as HTMLInputElement).files?.[0]?.text().then(read) }),
+      h('p', {}, h('label', { class: 'chip pick' }, 'Dosya seç', h('input', { type: 'file', accept: '.csv,.json,.jsonl,.txt,.tsv', 'aria-label': 'Kullanım kaydı dosyası', onchange: (e: Event) => void (e.target as HTMLInputElement).files?.[0]?.text().then(read) }))),
       found,
       h('h3', {}, '2. Kartı bir saatliğine deneyebiliyorsanız'),
       h('p', {}, 'Almadan önce aynı kartı kiralayıp vLLM’in kendi hız testini çalıştırın. Önce ilk satırı, sunucu açılınca başka bir pencerede ikinciyi çalıştırın; yazdığı tabloyu aşağıya yapıştırın. Hesap bundan sonra sizin sunucunuzun gerçek hızıyla yapılır.'),
@@ -351,7 +352,8 @@ const technical: Tab = {
         h('dt', {}, 'Model'), h('dd', {}, `Dosyaları her seferinde canlı okunur: ${status?.models.join(', olmazsa ') ?? model.source}. Ağırlıkların boyu dosyaların kendi başlığından gelir.`),
         h('dt', {}, 'Bir adımın süresi'), h('dd', {}, link('NVIDIA AIConfigurator', 'https://github.com/ai-dynamo/aiconfigurator'), ` (Apache-2.0) ölçüm tabloları, sürüm ${answer.kernels.version}, ${day(answer.kernels.published)}. Yeni sürüm çıkınca kendiliğinden denenir; ölçülmüş sunucularda daha kötü sonuç vermiyorsa kullanılır.`),
         h('dt', {}, 'Kartlar ve liste fiyatları'), h('dd', {}, link('@huggingface/tasks', 'https://www.npmjs.com/package/@huggingface/tasks'), ' paketi, ', link('Epoch AI', 'https://epoch.ai/data/machine-learning-hardware'), ' (CC BY 4.0) ve ', link('Wikipedia', 'https://en.wikipedia.org/wiki/List_of_Nvidia_graphics_processing_units'), ` (CC BY-SA 4.0)${status?.cards ? `; ${num(status.cards.count)} kart, son okuma ${moment(status.cards.readAt)}` : ''}.`),
-        h('dt', {}, 'Kira'), h('dd', {}, link('SkyPilot', 'https://github.com/skypilot-org/skypilot-catalog'), ' projesinin bulutlardan topladığı fiyat listeleri; günde birkaç kez yenilenir.'),
+        h('dt', {}, 'Kira'), h('dd', {}, link('GetDeploying', 'https://getdeploying.com/dataset/gpu-prices'), ' (CC BY 4.0): yüzden fazla firmanın yayımladığı, her gün yeniden okunan fiyatlar.'),
+        h('dt', {}, 'Sunucu fiyatı'), h('dd', {}, 'Bunu yayımlayan bir kaynak yok; kural bizim: 8.000 $ ve kart belleğinin iki katı RAM (GB başına 50 $). 2026’da görülen sekiz tam sistem teklifiyle %15 içinde tuttu.'),
         status && [h('dt', {}, 'Hangi model hangi kartta çalışır'), h('dd', {}, `vLLM’in kodundan çıkarılmış kurallar: ${status.engine.checked} sürümü, ${day(status.engine.checkedOn)}.${status.engine.latest && status.engine.latest !== status.engine.checked ? ` Şu anki sürüm ${status.engine.latest}.` : ''}`)],
       ),
       h('h3', {}, 'Terimler'),
