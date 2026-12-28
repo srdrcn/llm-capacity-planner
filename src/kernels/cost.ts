@@ -81,7 +81,7 @@ function modulesOf(k: CardKernels, s: SpeedShape, kv: KvFormat): { module: Modul
 }
 
 /** The step cost of the model on `tp` cards. Undefined when the card's generation was not measured. */
-export function stepCost(k: CardKernels, gpu: Pick<Gpu, 'bandwidthGBs' | 'tflops'>, s: SpeedShape, tp: number, kv: KvFormat): StepCost {
+export function stepCost(k: CardKernels, gpu: Pick<Gpu, 'bandwidthGBs' | 'tflops'> & Partial<Pick<Gpu, 'link'>>, s: SpeedShape, tp: number, kv: KvFormat): StepCost {
   const r = ratesOf(gpu);
   const cost: StepCost = { fixed: 0, token: 0, write: [0, 0], read: [0, 0], look: [], word: [0, 0] };
   const perLayer = (layers: number, us: number) => (cost.fixed += layers * us);
@@ -181,8 +181,10 @@ export function stepCost(k: CardKernels, gpu: Pick<Gpu, 'bandwidthGBs' | 'tflops
   if (tp > 1) {
     const near = [...k.reduce].sort((a, b) => Math.abs(Math.log(a.gpus / tp)) - Math.abs(Math.log(b.gpus / tp)))[0];
     if (near) {
+      // Cards that cannot reach each other's memory (GeForce) send every byte twice, through the server's.
+      const hops = gpu.link === 'pcie-host' ? 2 : 1;
       perLayer(s.layers, 2 * near.latency);
-      cost.token += 2 * s.layers * s.hidden * 2 * near.perByte * ((tp - 1) / tp);
+      cost.token += 2 * s.layers * s.hidden * 2 * hops * near.perByte * ((tp - 1) / tp);
     }
   }
   const moved = 2 * (2 * s.hidden + 2 * s.hidden) * 2 + (e ? 0 : (3 * s.inner * 2) / tp);

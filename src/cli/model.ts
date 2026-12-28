@@ -67,9 +67,11 @@ export async function loadedWeightFiles(hub: HubClient, repo: string, revision: 
 /** Reads a model's config and the headers of its weight files. */
 export async function readRemoteModel(hub: HubClient, repo: string, revision: string, variant: SafetensorsVariant<HubFile>): Promise<RemoteModel> {
   const dir = variant.dir;
-  const [config, files] = await Promise.all([hub.json(repo, dir ? `${dir}/config.json` : 'config.json', revision), loadedWeightFiles(hub, repo, revision, variant)]);
-  const headers = await mapLimit(files, HEADER_READS, (f) => hub.safetensorsHeader(repo, f.path, revision));
-  const tensors = headers.flatMap((h) => tensorsFromHeader(h.header));
+  const headers = async () => {
+    const files = await loadedWeightFiles(hub, repo, revision, variant);
+    return { files, tensors: (await mapLimit(files, HEADER_READS, (f) => hub.safetensorsHeader(repo, f.path, revision))).flatMap((h) => tensorsFromHeader(h.header)) };
+  };
+  const [config, { files, tensors }] = await Promise.all([hub.json(repo, dir ? `${dir}/config.json` : 'config.json', revision), headers()]);
   const fileBytes = files.reduce((a, f) => a + f.sizeBytes, 0);
   const precision = precisionFromConfig(config) ?? factsFromHfConfig(config).quant;
   return {

@@ -1,0 +1,268 @@
+/**
+ * One model as the page needs it: what it is and, for every card, the ways to run it there, each with the time of a step
+ * condensed to a few numbers (kernels/cost.ts) and the memory left for conversations (planner/room.ts). Nothing in it
+ * depends on the people or on the number of cards: those the page works out by itself (src/sizing), at every change.
+ */
+import { readRemoteModel } from '../cli/model';
+import { AppError, errorMessage } from '../contract/errors';
+import { HubClient } from '../hub/client';
+import { repoLayout } from '../hub/formats';
+import { stepCost, type SpeedShape } from '../kernels/cost';
+import { isCard, measuredFor, type Kernels } from '../kernels/package';
+import type { CardKernels } from '../kernels/tables';
+import { chatTemplateOf } from '../model/hf-config';
+import { weightsPerGpu, type WeightsPerGpu } from '../model/weights-exact';
+import { matrixRepo } from '../planner/compat';
+import { checkLayout } from '../planner/hardware';
+import { plannerModel, speedShapeOf } from '../planner/model';
+import { compatOf } from '../planner/plan';
+import { cardRoom } from '../planner/room';
+import type { Way } from '../sizing/size';
+import type { Card } from './cards';
+import type { ModelSource } from './sources';
+
+export interface ModelInfo {
+  id: string;
+  /** The name asked for, when its publisher's FP8 version was taken instead. */
+  asked: string;
+  source: string;
+  page: string;
+  /** Weight format: bf16, fp8, nvfp4, mxfp4, int4, int8. */
+  format: string;
+  family: string;
+  /** Billions of parameters, and those a word passes through (fewer with experts). */
+  paramsB: number;
+  activeB: number;
+  /** Longest conversation the model takes, tokens. */
+  maxTokens?: number;
+  /** It reads images too. */
+  vision: boolean;
+  /** It thinks before it answers unless told otherwise. */
+  thinks: boolean;
+  /** Word tables the engine keeps in the server's own memory, GB (0 for most models). */
+  hostGB: number;
+  /** Size of its files, GB. */
+  filesGB: number;
+  engine: 'vLLM';
+  /** The compatibility matrix has rules for this model. */
+  compatChecked: boolean;
+}
+
+/** One way to run the model on a card, and what the memory of each card holds, bytes. */
+export interface CardWay extends Way {
+  weights: number;
+  kept: number;
+}
+
+export interface CardAnswer {
+  id: string;
+  name: string;
+  memoryGB: number;
+  segment: Card['gpu']['segment'];
+  link: Card['gpu']['link'];
+  priceUsd: number;
+  powerW: number;
+  soldIn: number;
+  rent?: Card['rent'];
+  proposed: boolean;
+  /** Most cards in one server. */
+  perServer: number;
+  /** Bytes of its memory the engine sees. */
+  memory: number;
+  /** The card whose measurements give the step times: itself, or the nearest one of its generation. */
+  measured?: { name: string; own: boolean };
+  ways: CardWay[];
+  /** Why there is no way: the engine does not run the model there, it does not fit, or no card of the generation was measured. */
+  blocked?: 'engine' | 'memory' | 'unmeasured';
+  /** The engine runs the model there by a slower or less tried way (`notes`: its own words, in English). */
+  partial: boolean;
+  notes: string[];
+}
+
+export interface ModelAnswer {
+  model: ModelInfo;
+  /** NVIDIA's measurements the step times come from. */
+  kernels: Pick<Kernels, 'version' | 'published'>;
+  cards: CardAnswer[];
+}
+
+export type Problem = 'bad-request' | 'not-found' | 'gated' | 'unreadable' | 'unsized' | 'unreachable';
+export type ModelResult = { ok: true; answer: ModelAnswer } | { ok: false; problem: Problem; detail: string };
+
+/** Repo id ("Qwen/Qwen3-32B"), as the page's lists give it. */
+const REPO = /^(?!\.+\/)[\w.-]+\/(?!\.+$)[\w.-]+$/;
+
+/** A model read from a hub: what the memory and the speed are worked out from. */
+export interface ReadModel {
+  planner: ReturnType<typeof plannerModel>;
+  speed: SpeedShape;
+  template?: string;
+  fileBytes: number;
+}
+
+export async function readModel(hub: HubClient, repo: string): Promise<ReadModel> {
+  const [info, files] = await Promise.all([hub.info(repo), hub.files(repo)]);
+  const variant = repoLayout(files, { name: repo, tags: info.tags }).safetensors[0];
+  if (!variant) throw new AppError('MODEL_INVALID', `${repo} has no safetensors weights`);
+  const at = (name: string) => variant.files.find((f) => f.path === (variant.dir ? `${variant.dir}/${name}` : name))?.path;
+  const [tokenizer, jinja] = [at('tokenizer_config.json'), at('chat_template.jinja')];
+  const [remote, settings, written] = await Promise.all([
+    readRemoteModel(hub, repo, 'main', variant),
+    tokenizer ? hub.json(repo, tokenizer).catch(() => undefined) : undefined,
+    jinja ? hub.text(repo, jinja).catch(() => undefined) : undefined,
+  ]);
+  const planner = plannerModel(remote.config, remote.facts, remote.shape, remote.tensors, matrixRepo(repo));
+  const template = chatTemplateOf(settings, written);
+  return { planner, speed: speedShapeOf(remote.config, planner), fileBytes: remote.fileBytes, ...(template === undefined ? {} : { template }) };
+}
+
+/** A template's own setting for thinking when the request names none: "off". */
+const OFF = /\b(enable_thinking|thinking|thinking_option|reasoning_effort)\b[^%{}]*?(=|\bdefault\()\s*(false|'none'|'off')/i;
+
+/**
+ * Whether a model thinks before it answers when it is not told either way, by the template its conversations are written
+ * with. Without one (DeepSeek V4 and Qwen4 bring a program instead) a model named for following instructions does not,
+ * any other is taken to.
+ */
+export function thinksBy(repo: string, template?: string): boolean {
+  if (template === undefined) return !/instruct/i.test(repo);
+  return /think|reasoning_effort/i.test(template) && !OFF.test(template);
+}
+
+/** Cards one copy of the model is split over. */
+const SPLITS = [1, 2, 4, 8] as const;
+
+/** Five digits hold all there is to say of a measurement, and keep the answer small. */
+function short<T>(v: T): T {
+  if (typeof v === 'number') return Number(v.toPrecision(5)) as T;
+  if (Array.isArray(v)) return v.map(short) as T;
+  return v !== null && typeof v === 'object' ? (Object.fromEntries(Object.entries(v).map(([k, x]) => [k, short(x)])) as T) : v;
+}
+
+const MIB = 1024 * 1024;
+
+function cardAnswer(card: Card, m: ReadModel, weights: (tp: number) => WeightsPerGpu, kernels: readonly CardKernels[]): CardAnswer {
+  const { gpu } = card;
+  const { planner } = m;
+  const k = measuredFor(gpu, kernels);
+  const own = k !== undefined && isCard(k.system, gpu.name);
+  const perServer = Math.max(gpu.maxPerServer as number, own ? (k.perServer ?? 0) : 0);
+  const engine = (kvCache: 'auto' | 'fp8') => compatOf(planner, { engine: 'vllm', kvCache }, gpu.id, false);
+  const compat = engine('auto');
+  const answer: CardAnswer = {
+    id: gpu.id,
+    name: gpu.name,
+    memoryGB: gpu.nominalGB,
+    segment: gpu.segment,
+    link: gpu.link,
+    priceUsd: card.priceUsd,
+    powerW: card.powerW,
+    soldIn: card.soldIn,
+    ...(card.rent ? { rent: card.rent } : {}),
+    proposed: card.proposed,
+    perServer,
+    memory: gpu.cudaMiB.min * MIB,
+    ...(k ? { measured: { name: k.system, own } } : {}),
+    ways: [],
+    partial: compat !== undefined && compat.status !== 'ok',
+    notes: compat && compat.reason ? [compat.reason] : [],
+  };
+  if (compat?.status === 'does-not-start') return { ...answer, blocked: 'engine' };
+  if (!k) return { ...answer, blocked: 'unmeasured' };
+  // The FP8 cache is offered only where the engine's own code was seen to have it for this kind of attention.
+  const small = engine('fp8')?.details.some((d) => d.feature.startsWith('kv:') && d.status === 'ok') ?? false;
+  for (const tp of SPLITS) {
+    if (tp > perServer || checkLayout({ gpu, count: tp, tp, pp: 1 }, planner.parallel, false).blockers.length > 0) continue;
+    const w = weights(tp);
+    for (const half of small ? [false, true] : [false]) {
+      const r = cardRoom(planner, w, gpu, { tp, elem: half ? 1 : 2 });
+      if (!r.room) continue;
+      answer.ways.push(short({ tp, small: half, cost: stepCost(k, gpu, m.speed, tp, half ? 'fp8' : 'bfloat16'), room: r.room, least: r.least, weights: r.weights, kept: r.kept, stepTokens: r.limits.batchedTokens, requests: r.limits.maxSeqs }));
+    }
+  }
+  return answer.ways.length ? answer : { ...answer, blocked: 'memory' };
+}
+
+/** Names that already say how the weights are stored. */
+const STORED = /fp8|int[48]|nvfp4|mxfp[48]|awq|gptq|bf16|[48]bit/i;
+
+/**
+ * The model to size: its publisher's own FP8 version when there is one (half the memory, practically the same answers),
+ * else the model itself. Undefined when the site does not have it.
+ */
+async function smaller(source: ModelSource, asked: string): Promise<string | undefined> {
+  const fp8Of = (repo: string) => (STORED.test(repo) ? Promise.resolve(undefined) : source.locate(`${repo}-FP8`).catch(() => undefined));
+  // Both at once: most models are asked for by their publisher's own name.
+  const [real, guess] = await Promise.all([source.locate(asked), fp8Of(asked)]);
+  if (real === undefined || STORED.test(real)) return real;
+  const fp8 = real === asked ? guess : await fp8Of(real);
+  return fp8 === `${real}-FP8` ? fp8 : real;
+}
+
+const PROBLEMS: Partial<Record<AppError['code'], Problem>> = { HF_GATED: 'gated', HF_RATE_LIMITED: 'unreachable', NETWORK: 'unreachable' };
+/** The most useful of several sites' failures comes first. */
+const WORTH: Problem[] = ['unsized', 'unreadable', 'gated', 'unreachable', 'not-found'];
+
+export interface ModelDeps {
+  sources: readonly ModelSource[];
+  cards: readonly Card[];
+  kernels: Kernels;
+  /** Reads a site's files (the server puts its cache in it). */
+  files(source: ModelSource): typeof fetch;
+}
+
+export const hubOf = (source: ModelSource, get: typeof fetch): HubClient => new HubClient({ fetch: get, baseUrl: source.baseUrl, getToken: () => source.env.HF_TOKEN });
+
+/** The answer for a model, read from the first site that has it. */
+export async function modelAnswer(asked: string, deps: ModelDeps): Promise<ModelResult> {
+  if (!REPO.test(asked) || asked.length > 200) return { ok: false, problem: 'bad-request', detail: `not a model's name: ${asked.slice(0, 200)}` };
+  const failures: { problem: Problem; detail: string }[] = [];
+  for (const source of deps.sources) {
+    let id: string | undefined;
+    try {
+      id = await smaller(source, asked);
+    } catch (e) {
+      failures.push({ problem: 'unreachable', detail: `${source.name}: ${errorMessage(e)}` });
+      continue;
+    }
+    if (id === undefined) {
+      failures.push({ problem: 'not-found', detail: `${source.name}: ${asked}` });
+      continue;
+    }
+    try {
+      const m = await readModel(hubOf(source, deps.files(source)), id);
+      const { profile, shape, tensors, facts, parallel, family } = m.planner;
+      // Without the experts a word passes through, the speed would be a guess.
+      if (m.speed.matrices.layers.length === 0 || (profile.experts > 0 && profile.expertsPerToken === 0)) return { ok: false, problem: 'unsized', detail: `${id}: its settings do not say what a word passes through` };
+      const splits = new Map<number, WeightsPerGpu>();
+      const weights = (tp: number) => {
+        const w = splits.get(tp) ?? weightsPerGpu(tensors, shape, { tp });
+        splits.set(tp, w);
+        return w;
+      };
+      const model: ModelInfo = {
+        id,
+        asked,
+        source: source.name,
+        page: source.page(id),
+        format: parallel.weights,
+        family,
+        paramsB: short(profile.totalParams / 1e9),
+        activeB: short(profile.activeParams / 1e9),
+        ...(facts.contextLength === undefined ? {} : { maxTokens: facts.contextLength }),
+        vision: weights(1).visionBytes > 0,
+        thinks: thinksBy(id, m.template),
+        hostGB: short(weights(1).hostBytes / 1e9),
+        filesGB: short(m.fileBytes / 1e9),
+        engine: 'vLLM',
+        compatChecked: compatOf(m.planner, { engine: 'vllm', kvCache: 'auto' }, (deps.cards[0] as Card).gpu.id, false) !== undefined,
+      };
+      const { version, published, cards } = deps.kernels;
+      return { ok: true, answer: { model, kernels: { version, published }, cards: deps.cards.map((c) => cardAnswer(c, m, weights, cards)) } };
+    } catch (e) {
+      failures.push({ problem: (e instanceof AppError && PROBLEMS[e.code]) || 'unreadable', detail: `${source.name}: ${errorMessage(e)}` });
+    }
+  }
+  const worst = failures.sort((a, b) => WORTH.indexOf(a.problem) - WORTH.indexOf(b.problem))[0] as (typeof failures)[number];
+  return { ok: false, ...worst };
+}

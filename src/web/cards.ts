@@ -4,13 +4,16 @@
  *  - which cards exist, their memory, CUDA generation, FP32 TFLOPS, power and list price: the table of the open
  *    @huggingface/tasks package, as the npm mirrors serve it (updated every few days);
  *  - memory bandwidth, tensor TFLOPS and NVLink: Epoch AI's machine-learning hardware table (CC BY);
- *  - the memory bandwidth of cards that table does not have (GeForce and most workstation ones): Wikipedia's list of
- *    NVIDIA's cards (CC BY-SA).
+ *  - the memory bandwidth of cards that table does not have (GeForce and most workstation ones), and whether a card
+ *    exists as a board of its own: Wikipedia's list of NVIDIA's cards (CC BY-SA);
+ *  - what an hour of a card costs at the clouds that rent it: the price lists SkyPilot collects every few hours (rent.ts).
  *
  * What none publishes follows from the chip by rule, always on the careful side (comments below). A card without a
  * known bandwidth has no speed estimate and is not offered.
  */
 import type { Gpu } from '../planner/hardware';
+import { parseCsv } from './csv';
+import { rentals, type Rent } from './rent';
 
 /** Mirrors of the same published file, tried in order. */
 export const SKU_URLS = [
@@ -30,6 +33,10 @@ export interface Card {
   priceUsd: number;
   powerW: number;
   year: number;
+  /** Cards of the server it is only sold in (the SXM boards of the B200 and B300 hold 8); 1 for a board of its own. */
+  soldIn: number;
+  /** An hour of one card at the clouds that rent it; undefined when none was found. */
+  rent?: Rent;
   /** Proposed when the user names no card (see `proposed`). */
   proposed: boolean;
 }
@@ -60,18 +67,6 @@ export function parseSkus(source: string): Sku[] {
   return out;
 }
 
-/** Rows of a CSV text (RFC 4180: quoted fields may hold commas, quotes and newlines) by column name. */
-export function parseCsv(text: string): Record<string, string>[] {
-  const rows: string[][] = [[]];
-  for (const m of text.matchAll(/("(?:[^"]|"")*"|[^",\r\n]*)(,|\r?\n|$)/g)) {
-    const raw = m[1] as string;
-    (rows.at(-1) as string[]).push(raw.startsWith('"') ? raw.slice(1, -1).replace(/""/g, '"') : raw);
-    if (m[2] !== ',') rows.push([]);
-  }
-  const [head, ...body] = rows.filter((r) => r.some((c) => c !== ''));
-  return body.map((r) => Object.fromEntries((head as string[]).map((h, i) => [h, r[i] ?? ''])));
-}
-
 interface Spec {
   tokens: string[];
   memoryGB?: number;
@@ -80,12 +75,20 @@ interface Spec {
   fp8?: number;
   fp4?: number;
   linkGBs?: number;
+  /** The kind of board, when the table says it. */
+  board?: 'pcie' | 'sxm';
 }
 
-const tokens = (name: string) => name.toLowerCase().replace(/\(.*?\)/g, ' ').split(/[^a-z0-9]+/).filter((t) => t && !['nvidia', 'geforce', 'hgx', 'ws', 'max', 'q'].includes(t));
+const tokens = (name: string) => name.toLowerCase().replace(/\(.*?\)/g, ' ').replace(/\brtx(?=\d)/g, 'rtx ').split(/[^a-z0-9]+/).filter((t) => t && !['nvidia', 'geforce', 'hgx', 'ws', 'max', 'q'].includes(t));
 
 /** Words of a hardware name that say its board or generation, not another product ("Ti" and "Super" do). */
-const BOARD = /^(sxm\d?|pc[il]e|nvl|blackwell|ultra|generation|gb|\d+gb|40|80|94)$/;
+const BOARD = /^(sxm\d?|pc[il]e|nvl(ink)?|gpu|accelerator|blackwell|ultra|generation|gb|\d+gb?|40|80|94|\d{3})$/;
+
+/** Whether `words` name this very card, whatever its board. */
+const isSame = (sku: Pick<Sku, 'name'>, words: readonly string[]) => {
+  const want = tokens(sku.name);
+  return want.every((t, i) => words[i] === t) && words.slice(want.length).every((t) => BOARD.test(t));
+};
 
 export function parseSpecs(csv: string): Spec[] {
   const out: Spec[] = [];
@@ -131,7 +134,7 @@ function gridOf(table: string): { head: boolean; cells: string[] }[] {
 
 const numbers = (text: string) => (text.replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(\.\d+)?/g) ?? []).map(Number);
 
-/** Names, sizes and bandwidths of the tables of the page: the columns are found by their headings. */
+/** Names, sizes, bandwidths and boards of the tables of the page: the columns are found by their headings. */
 export function parseTables(html: string): Spec[] {
   const out: Spec[] = [];
   for (const part of html.split('<table').slice(1)) {
@@ -139,12 +142,13 @@ export function parseTables(html: string): Spec[] {
     if (!table.includes('andwidth')) continue;
     const grid = gridOf(table);
     const column = (heading: RegExp) => Math.max(...grid.filter((r) => r.head).map((r) => r.cells.findIndex((c) => heading.test(c))));
-    const [name, size, bandwidth] = [column(/^model/i), column(/^size \( gi?b \)/i), column(/^bandwidth \( gb\/s \)/i)];
+    const [name, size, bandwidth, form] = [column(/^model/i), column(/^size \( gi?b \)/i), column(/^bandwidth \( gb ?\/ ?s \)/i), column(/form factor/i)];
     if (name < 0 || size < 0 || bandwidth < 0) continue;
     for (const { head, cells } of grid) {
       const [gbs] = numbers(cells[bandwidth] ?? '');
       if (head || !gbs) continue;
-      for (const memoryGB of numbers(cells[size] ?? '')) out.push({ tokens: tokens(cells[name] ?? ''), memoryGB, bandwidthGBs: gbs });
+      const board = /pcie|sxm/i.exec(cells[form] ?? '')?.[0].toLowerCase() as Spec['board'];
+      for (const memoryGB of numbers(cells[size] ?? '')) out.push({ tokens: tokens(cells[name] ?? ''), memoryGB, bandwidthGBs: gbs, ...(board ? { board } : {}) });
     }
   }
   return out;
@@ -152,11 +156,19 @@ export function parseTables(html: string): Spec[] {
 
 /** The specs of a card: the fastest board of that product (SXM over PCIe) with about its memory. */
 function specOf(sku: Sku, specs: readonly Spec[]): Spec | undefined {
-  const want = tokens(sku.name);
-  const same = specs.filter(
-    (s) => want.every((t, i) => s.tokens[i] === t) && s.tokens.slice(want.length).every((t) => BOARD.test(t)) && (s.memoryGB === undefined || Math.abs(s.memoryGB / sku.memoryGB - 1) < 0.15),
-  );
+  const same = specs.filter((s) => isSame(sku, s.tokens) && (s.memoryGB === undefined || Math.abs(s.memoryGB / sku.memoryGB - 1) < 0.15));
   return same.sort((a, b) => b.bandwidthGBs - a.bandwidthGBs)[0];
+}
+
+/** No PCIe board draws more than this, W (it is the most of the SXM boards that also exist as one). */
+const BOARD_W = 700;
+/** Cards of an SXM server. */
+const SXM_SERVER = 8;
+
+/** Whether the card is only sold inside a server of 8 (Card.soldIn): no PCIe board of it is known. */
+function soldIn(sku: Sku, specs: readonly Spec[]): number {
+  const boards = specs.flatMap((s) => (s.board && isSame(sku, s.tokens) ? [s.board] : []));
+  return (boards.length ? boards.every((b) => b === 'sxm') : sku.powerW > BOARD_W) ? SXM_SERVER : 1;
 }
 
 type Segment = Gpu['segment'];
@@ -170,8 +182,8 @@ export function segmentOf(name: string): Segment | undefined {
   return undefined;
 }
 
-/** Boards NVIDIA made for China under the export rules: not on sale elsewhere, so never proposed. */
-const EXPORT_ONLY = /^([AH]800|H20|L20?|RTX 5880 Ada)$/i;
+/** Never proposed: boards NVIDIA made for China under the export rules, and the slower twin of a card in the list. */
+const NOT_PROPOSED = /^([AH]800|H20|L20?|RTX 5880 Ada)$|Max-Q$/i;
 
 /** Names as people know them. */
 const label = (name: string) => name.replace(/^L40s$/, 'L40S').replace(/ WS$/, '');
@@ -197,7 +209,7 @@ function usableGB(sku: Sku, segment: Segment, published: number): number {
   return ecc ? Math.min(published, (sku.memoryGB * 15) / 16) : published;
 }
 
-function toCard(sku: Sku, specs: readonly Spec[], bandwidthGBs: number, segment: Segment): Card {
+function toCard(sku: Sku, specs: readonly Spec[], more: readonly Spec[], bandwidthGBs: number, segment: Segment): Card {
   const spec = specOf(sku, specs);
   const memoryGB = Math.min(sku.memoryGB, spec?.memoryGB ?? sku.memoryGB);
   const mib = Math.round(usableGB(sku, segment, memoryGB) * 1024 * VISIBLE_MEMORY);
@@ -238,8 +250,9 @@ function toCard(sku: Sku, specs: readonly Spec[], bandwidthGBs: number, segment:
     priceUsd: sku.priceUsd,
     powerW: sku.powerW,
     year: sku.year,
+    soldIn: soldIn(sku, more),
     // Proposed: a professional card with FP8 kernels and room for a language model.
-    proposed: segment !== 'consumer' && sku.cc >= 8.9 && memoryGB >= 40 && !EXPORT_ONLY.test(sku.name),
+    proposed: segment !== 'consumer' && sku.cc >= 8.9 && memoryGB >= 40 && !NOT_PROPOSED.test(sku.name),
   };
 }
 
@@ -258,25 +271,29 @@ export function joinCards(skuSource: string, specsCsv: string, more: readonly Sp
     // same number of cores (FP32 within 5 %), as the L40S and the L40; the lowest one when there are several.
     const twins = known.filter((o) => o.bandwidth !== undefined && o.sku.cc === sku.cc && o.sku.memoryGB === sku.memoryGB && Math.abs(o.sku.tflops / sku.tflops - 1) < 0.05).map((o) => o.bandwidth as number);
     const gbs = bandwidth ?? (twins.length ? Math.min(...twins) : undefined);
-    if (gbs !== undefined) out.push(toCard(sku, specs, gbs, segmentOf(sku.name) as Segment));
+    if (gbs !== undefined) out.push(toCard(sku, specs, more, gbs, segmentOf(sku.name) as Segment));
   }
   return out.sort((a, b) => b.gpu.nominalGB - a.gpu.nominalGB || b.priceUsd - a.priceUsd);
 }
 
-/**
- * Reads the tables; throws when one of the first two cannot be read or no longer has the expected form. The third is
- * asked only for the cards the second leaves without a bandwidth; when it does not answer, they are not offered.
- */
+/** Reads the tables; throws when one of the first two cannot be read or no longer has the expected form. */
 export async function liveCards(get: typeof fetch): Promise<Card[]> {
   const text = async (url: string) => {
     const res = await get(url);
     if (!res.ok) throw new Error(`${new URL(url).hostname} returned HTTP ${res.status}`);
     return res.text();
   };
-  const [skus, specs] = await Promise.all([text(SKU_URLS[0]).catch(() => text(SKU_URLS[1])), text(SPECS_URL)]);
-  const known = parseSpecs(specs);
-  const missing = parseSkus(skus).some((sku) => isSized(sku) && !specOf(sku, known));
-  const cards = joinCards(skus, specs, missing ? await text(MORE_SPECS_URL).then(parseTables, () => []) : []);
+  // Without the third table the cards only it has are missing; without the price lists, what they cost to rent.
+  const [skus, specs, more, rented] = await Promise.all([
+    text(SKU_URLS[0]).catch(() => text(SKU_URLS[1])),
+    text(SPECS_URL),
+    text(MORE_SPECS_URL).then(parseTables, () => []),
+    rentals(get),
+  ]);
+  const cards = joinCards(skus, specs, more);
   if (!cards.some((c) => c.proposed)) throw new Error('the GPU tables changed form: no card could be read');
-  return cards;
+  return cards.map((c) => {
+    const rent = rented(c.gpu.nominalGB, (name) => isSame({ name: c.gpu.name }, tokens(name)));
+    return rent ? { ...c, rent } : c;
+  });
 }

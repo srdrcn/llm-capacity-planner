@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { catalog } from '../../src/cli/run';
 import { archOf } from '../../src/planner/compat';
-import { joinCards, liveCards, parseCsv, parseSkus, parseSpecs, segmentOf, SKU_URLS, SPECS_URL } from '../../src/web/cards';
+import { parseCsv } from '../../src/web/csv';
+import { joinCards, liveCards, parseSkus, parseSpecs, segmentOf, SKU_URLS, SPECS_URL } from '../../src/web/cards';
 
 const SKUS = readFileSync('test/fixtures/cards/skus.txt', 'utf8');
 const SPECS = readFileSync('test/fixtures/cards/specs.csv', 'utf8');

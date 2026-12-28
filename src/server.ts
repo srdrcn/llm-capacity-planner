@@ -5,8 +5,7 @@
  *   GET  /healthz       liveness / readiness
  *   *    /api/...       src/web/service.ts
  *
- * Models, cards, prices and speed measurements are all read live (src/web/live.ts): the service ships no list of its
- * own. Like main.ts this only wires the process (port, environment, network, threads) into src/web, which the tests
+ * Models, cards and prices are all read live (src/web/live.ts): the service ships no list of its own. Like main.ts this only wires the process (port, environment, network, threads) into src/web, which the tests
  * cover. This thread only speaks HTTP; the answers are computed on a second one, which may take seconds on a small
  * machine without holding the page or the probe, and is started again if it ever stops.
  *
@@ -16,6 +15,7 @@
 import { spawnSync } from 'node:child_process';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { isMainThread, parentPort, Worker, type MessagePort } from 'node:worker_threads';
+import { gzipSync } from 'node:zlib';
 import page from './web/index.html';
 
 const { env } = process;
@@ -46,6 +46,9 @@ async function compute(port: MessagePort): Promise<void> {
   });
   say(`models from ${s.sources.join(', then ')}`);
   await s.readAhead(say).catch((e: unknown) => say(`reading ahead stopped: ${String(e)}`));
+  // One turn after the other, never two at once.
+  const upkeep = () => void s.upkeep().catch((e: unknown) => say(`upkeep: ${String(e)}`)).finally(() => setTimeout(upkeep, 30_000));
+  upkeep();
 }
 
 /** Asks the computing thread, which is started again when it stops; its open questions are then answered as failed. */
@@ -76,9 +79,13 @@ function answers(): (q: Omit<Question, 'id'>) => Promise<{ status: number; text:
     });
 }
 
-function send(res: ServerResponse, status: number, text: string, type = 'application/json; charset=utf-8'): void {
-  res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
-  res.end(text);
+/** Smaller answers are sent as they are. */
+const WORTH_PACKING = 2048;
+
+function send(req: IncomingMessage, res: ServerResponse, status: number, text: string, type = 'application/json; charset=utf-8'): void {
+  const packed = text.length >= WORTH_PACKING && /\bgzip\b/.test(String(req.headers['accept-encoding']));
+  res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', vary: 'accept-encoding', ...(packed ? { 'content-encoding': 'gzip' } : {}) });
+  res.end(packed ? gzipSync(text) : text);
 }
 
 /** The body as text; undefined when it is too large to be a question. */
@@ -98,18 +105,18 @@ function serve(): void {
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const url = req.url ?? '/';
     const path = url.split('?')[0];
-    if (path === '/healthz') return send(res, 200, '{"ok":true}');
-    if (req.method === 'GET' && (path === '/' || path === '/index.html')) return send(res, 200, page, 'text/html; charset=utf-8');
+    if (path === '/healthz') return send(req, res, 200, '{"ok":true}');
+    if (req.method === 'GET' && (path === '/' || path === '/index.html')) return send(req, res, 200, page, 'text/html; charset=utf-8');
     const body = await readBody(req);
-    if (body === undefined) return send(res, 413, '{"error":"request body too large"}');
+    if (body === undefined) return send(req, res, 413, '{"error":"request body too large"}');
     const a = await ask({ method: req.method ?? 'GET', url, body });
-    send(res, a.status, a.text);
+    send(req, res, a.status, a.text);
   };
   const port = Number(env.PORT) || 8080;
   createServer((req, res) => {
     handle(req, res).catch((e: unknown) => {
       console.error(e);
-      if (!res.headersSent) send(res, 500, '{"error":"internal error"}');
+      if (!res.headersSent) send(req, res, 500, '{"error":"internal error"}');
     });
   }).listen(port, () => console.log(`${__CLI_NAME__} web service on :${port}`));
 }

@@ -1,16 +1,21 @@
 /**
  * What the web service knows from outside, each kept for a while and read again by itself: the cards, the model
- * suggestions, the speed measurements and the engine's latest release. Only answers read live are kept, in memory:
- * when one is too old and its source does not answer, the caller is told so instead of getting the old one.
+ * suggestions, the engine's latest release, NVIDIA's kernel measurements and how the calculation does against measured
+ * servers. Only answers read live are kept, in memory: when one is too old and its source does not answer, the caller is
+ * told so instead of getting the old one. The last two are the calculation itself and its record, not facts about a
+ * model or a card: the service starts with the ones it was built with, each with its date.
  */
-import { HubClient } from '../hub/client';
-import { useLearnedSpeed } from '../planner/calibration';
+import accuracyJson from '../../data/accuracy.json';
+import kernelsJson from '../../data/kernels.json';
+import { latestRelease, newer, readKernels, type Kernels } from '../kernels/package';
 import { liveCards, type Card } from './cards';
+import { bySite, measuredCases, missesOf, off, quantile, type Case, type Miss, type SiteMiss } from './check';
 import { suggest, type Suggestions } from './discover';
+import { hubOf } from './model';
 import type { ModelSource } from './sources';
-import { crossPoints, learn, livePoints, type SpeedCheck } from './speed';
 
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
 /** A value read again when it is older than its age limit; callers at the same moment share one reading. */
 export interface Refreshed<T> {
@@ -48,42 +53,55 @@ export function refreshed<T>(read: () => Promise<T>, maxAgeMs: number | ((value:
 export interface Live {
   cards: Refreshed<Card[]>;
   suggestions: Refreshed<Suggestions>;
-  /** How the speed values in use were checked, and when; undefined when the measurements were never read. */
-  speed: Refreshed<(SpeedCheck & { learnedAt: string }) | undefined>;
   /** The latest vLLM release; undefined when it could not be read. */
   engine: Refreshed<string | undefined>;
+  /** The kernel measurements in use. */
+  kernels(): Kernels;
+  /** How far the calculation was from measured servers, site by site. */
+  accuracy(): SiteMiss[];
+  /**
+   * One small piece of the work that keeps those two up to date; false when nothing is due. Newer kernel measurements
+   * are tried on the measured servers first, and used only when they do no worse there than the ones in use.
+   */
+  upkeep(): Promise<boolean>;
 }
 
 export const ENGINE_URL = 'https://pypi.org/pypi/vllm/json';
 
-/** `hubFetch` reads a source's model files (the server puts its cache in it). */
-export function liveData(get: typeof fetch, sources: readonly ModelSource[], hubFetch: (s: ModelSource) => typeof fetch, now: () => number = Date.now): Live {
-  const cards = refreshed(() => liveCards(get), 24 * HOUR, now);
-  // A source that gave nothing is asked again within the hour.
-  const daily = (value: unknown) => (value === undefined ? HOUR : 24 * HOUR);
-  let checked: Awaited<ReturnType<Live['speed']['get']>>;
+/** How much worse newer kernel measurements may do and still be used: less than this is chance. */
+const NO_WORSE = 1.1;
+
+/** `files` reads a source's model files (the server puts its cache in it). */
+export function liveData(get: typeof fetch, sources: readonly ModelSource[], files: (s: ModelSource) => typeof fetch, now: () => number = Date.now): Live {
+  const cards = refreshed(() => liveCards(get), DAY, now);
+  let kernels = kernelsJson as unknown as Kernels;
+  let accuracy = accuracyJson as SiteMiss[];
+
+  let askedAt = Number.NEGATIVE_INFINITY;
+  let checkedAt = Number.NEGATIVE_INFINITY;
+  let trial: { cases: AsyncGenerator<Case[], void, void>; next?: Kernels; misses: Miss[]; nextMisses: Miss[] } | undefined;
+
+  const gpus = async () => (await cards.get()).map((c) => c.gpu);
+  const begin = async (next?: Kernels) => ({
+    cases: measuredCases({
+      get,
+      gpus: await gpus(),
+      hubFor: async (repo) => {
+        for (const s of sources) {
+          const id = await s.locate(repo).catch(() => undefined);
+          if (id !== undefined) return { hub: hubOf(s, files(s)), repo: id };
+        }
+        return undefined;
+      },
+    }),
+    ...(next ? { next } : {}),
+    misses: [],
+    nextMisses: [],
+  });
+
   return {
     cards,
     suggestions: refreshed(() => suggest(sources, now()), 6 * HOUR, now),
-    // These are the planner's coefficients, not facts about a model or a card: when the measurements cannot be read,
-    // the last ones learned stay in use, with their date (at first, the values the planner ships with).
-    speed: refreshed(
-      async () => {
-        const gpus = (await cards.get()).map((c) => c.gpu);
-        for (const s of sources) {
-          const hub = new HubClient({ fetch: hubFetch(s), baseUrl: s.baseUrl, getToken: () => s.env.HF_TOKEN });
-          const [points, cross] = await Promise.all([livePoints(get, hub, gpus), crossPoints(get, hub, gpus)]);
-          if (points.length === 0) continue;
-          const { check, speed } = learn(points, cross);
-          useLearnedSpeed(speed);
-          checked = { ...check, learnedAt: new Date(now()).toISOString() };
-          return checked;
-        }
-        return checked;
-      },
-      (value) => (value && now() - Date.parse(value.learnedAt) < 24 * HOUR ? 24 * HOUR : HOUR),
-      now,
-    ),
     engine: refreshed(
       async () => {
         try {
@@ -93,8 +111,43 @@ export function liveData(get: typeof fetch, sources: readonly ModelSource[], hub
           return undefined;
         }
       },
-      daily,
+      // A site that gave nothing is asked again within the hour.
+      (value) => (value === undefined ? HOUR : DAY),
       now,
     ),
+    kernels: () => kernels,
+    accuracy: () => accuracy,
+    async upkeep() {
+      if (now() - askedAt >= DAY) {
+        askedAt = now();
+        const release = await latestRelease(get);
+        if (newer(release.version, kernels.version) > 0) {
+          const read = await readKernels(get, await gpus(), release);
+          // A card that is no longer measured keeps what is known of it.
+          trial = await begin({ ...read, cards: [...read.cards, ...kernels.cards.filter((c) => !read.cards.some((r) => r.system === c.system))] });
+        }
+        return true;
+      }
+      if (!trial && now() - checkedAt < DAY) return false;
+      trial ??= await begin();
+      const step = await trial.cases.next();
+      if (!step.done) {
+        trial.misses.push(...missesOf(step.value, kernels.cards));
+        if (trial.next) trial.nextMisses.push(...missesOf(step.value, trial.next.cards));
+        return true;
+      }
+      let { misses } = trial;
+      const typical = (m: readonly Miss[]) => quantile(m.map(off), 0.5);
+      if (trial.next && trial.nextMisses.length > 0 && typical(trial.nextMisses) <= NO_WORSE * typical(misses)) {
+        kernels = trial.next;
+        misses = trial.nextMisses;
+      }
+      const read = bySite(misses, new Date(now()).toISOString().slice(0, 10));
+      // A site that did not answer keeps its last result, with its date.
+      accuracy = [...read, ...accuracy.filter((a) => !read.some((r) => r.site === a.site))];
+      trial = undefined;
+      checkedAt = now();
+      return true;
+    },
   };
 }

@@ -192,7 +192,7 @@ export function planLayout(model: PlannerModel, layout: GpuLayout, opts: PlanOpt
  * The model in the compatibility matrix: by the repo read, else by its architecture class (a fine-tune or a
  * re-quantization of a catalog model) in the weight format read. Undefined when the matrix does not know it.
  */
-function compatOf(model: PlannerModel, opts: PlanOptions, gpu: string, pipeline: boolean): CompatResult | undefined {
+export function compatOf(model: Pick<PlannerModel, 'repo' | 'parallel'>, opts: Pick<PlanOptions, 'engine' | 'kvCache' | 'platform'>, gpu: string, pipeline: boolean): CompatResult | undefined {
   const models = compatData().models;
   const repo = model.repo?.toLowerCase();
   const byRepo = repo === undefined ? undefined : models.find((m) => m.variants.some((v) => v.repo.toLowerCase() === repo));

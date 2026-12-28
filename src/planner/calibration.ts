@@ -241,33 +241,9 @@ function measuredFamily(engine: 'vllm' | 'sglang', gpu: Pick<Gpu, 'id'> | undefi
   return f && weights && f.formats.includes(weights) ? f : undefined;
 }
 
-/** A vLLM calibration fitted on live benchmarks (src/web/speed.ts), with what it was fitted on. */
-export interface LearnedSpeed {
-  calibration: Calibration;
-  /**
-   * Architecture families among its runs. Its spread is the error on models it had not seen, other formats included:
-   * only a family none of them has widens it.
-   */
-  families: string[];
-  points: number;
-  /** Longest input of those points, tokens. */
-  maxInput: number;
-  base: string;
-}
-
-let learned: LearnedSpeed | undefined;
-
-/**
- * Makes the generic vLLM calibration the learned one, for this process (undefined: back to the shipped one). Only the
- * web service does, after checking that it predicts models it was not fitted on better than the shipped one.
- */
-export function useLearnedSpeed(speed: LearnedSpeed | undefined): void {
-  learned = speed;
-}
-
 /** The calibration for an engine: the card's own for this family and format when measured, else the generic one. */
 export function calibrationFor(engine: 'vllm' | 'sglang', gpu?: Pick<Gpu, 'id'>, weights?: ParallelShape['weights'], family = 'dense'): Calibration {
-  const generic = engine === 'vllm' ? (learned?.calibration ?? VLLM_CALIBRATION) : SGLANG_CALIBRATION;
+  const generic = engine === 'vllm' ? VLLM_CALIBRATION : SGLANG_CALIBRATION;
   const own = measuredFamily(engine, gpu, weights, family);
   return own ? { ...generic, ...own.cal, measuredOn: (gpu as Pick<Gpu, 'id'>).id } : generic;
 }
@@ -336,14 +312,10 @@ export function speedBasis(engine: 'vllm' | 'sglang', gpu: Pick<Gpu, 'id' | 'nam
     points = own.points;
     base = `measured on ${gpu.name} with ${ENGINE_NAME[engine]} ${cal.engineVersion}: ${own.models}; ${own.points} points, on Windows / WSL 2`;
   } else {
-    const live = engine === 'vllm' ? learned : undefined;
-    const fit = live ? live.families.includes(text) : publiclyFitted(engine, family, weights);
-    validUpTo = live?.maxInput ?? PUBLIC_MAX_INPUT[engine];
-    points = live?.points ?? PUBLIC_POINTS[engine];
-    if (fit && live) {
-      kind = 'fitted';
-      base = live.base;
-    } else if (fit) {
+    const fit = publiclyFitted(engine, family, weights);
+    validUpTo = PUBLIC_MAX_INPUT[engine];
+    points = PUBLIC_POINTS[engine];
+    if (fit) {
       kind = 'fitted';
       base = `fitted on ${PUBLIC_POINTS[engine]} public ${ENGINE_NAME[engine]} benchmarks (${engine === 'vllm' ? 'dense models, MoE in MXFP4' : 'MoE and MLA models'} on H100 / H200 / B200)`;
     } else {

@@ -18,8 +18,8 @@ export interface Way extends Engine {
 }
 
 /**
- * How much longer than computed a step may take: more than four measured engines out of five, none of them used to make
- * the calculation, stayed below it (docs/web.md).
+ * How much longer than computed a step may take. Of the measured runs of current engines the calculation had never seen,
+ * four out of five (Vultr's) and nineteen out of twenty (InferenceX's) stayed below it (docs/web.md).
  */
 export const SLOWER = 1.3;
 
@@ -34,6 +34,25 @@ export interface Capacity {
 
 /** The engine as it is in the bad case. */
 export const badCase = (w: Way): Way => ({ ...w, room: { ...w.room, total: Math.min(w.least, w.room.total) } });
+
+/** The engine as someone measured it: every step takes `pace` times as long as computed. */
+export function paced(w: Way, pace: number): Way {
+  const by = <T extends number[]>(v: T) => v.map((x) => x * pace) as T;
+  const { cost: c } = w;
+  return {
+    ...w,
+    cost: {
+      ...c,
+      fixed: c.fixed * pace,
+      token: c.token * pace,
+      ...(c.experts ? { experts: { ...c.experts, all: c.experts.all * pace } } : {}),
+      write: by(c.write),
+      read: by(c.read),
+      look: c.look.map((l) => ({ ...l, write: l.write * pace, read: l.read * pace })),
+      word: by(c.word),
+    },
+  };
+}
 
 /** Rates tried: from the most an engine could finish down to a ten-thousandth of it. */
 const LEAST_SHARE = 1e-4;
@@ -68,7 +87,8 @@ export interface Rated {
   sure: Capacity;
 }
 
-export const rated = (way: Way, l: Load): Rated => ({ way, likely: capacity(way, l), sure: capacity(badCase(way), l, SLOWER) });
+/** `slower`: how much longer than computed a step takes in the bad case. */
+export const rated = (way: Way, l: Load, slower = SLOWER): Rated => ({ way, likely: capacity(way, l), sure: capacity(badCase(way), l, slower) });
 
 /** A number of cards at work. */
 export interface Fleet {

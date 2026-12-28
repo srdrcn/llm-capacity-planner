@@ -221,6 +221,11 @@ export class HubClient {
     return readJson(await this.request(this.resolveUrl(repo, revision, file), repo));
   }
 
+  /** A small text file of a repo (chat_template.jinja). */
+  async text(repo: string, file: string, revision = 'main'): Promise<string> {
+    return (await this.request(this.resolveUrl(repo, revision, file), repo)).text();
+  }
+
   /**
    * The JSON header of a safetensors file (8-byte little-endian length, then the JSON with each tensor's
    * dtype and shape), read with one Range request, or two when it is long: the weights are never downloaded.

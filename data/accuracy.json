@@ -1,0 +1,35 @@
+[
+  {
+    "site": "SemiAnalysis InferenceX",
+    "page": "https://inferencex.semianalysis.com/",
+    "on": "2026-12-28",
+    "runs": 416,
+    "models": 3,
+    "cards": 4,
+    "typical": 0.081,
+    "wide": 0.146,
+    "ratio": 0.958
+  },
+  {
+    "site": "Spheron",
+    "page": "https://www.spheron.network/tools/llm-benchmarks/",
+    "on": "2026-12-28",
+    "runs": 146,
+    "models": 9,
+    "cards": 9,
+    "typical": 0.093,
+    "wide": 0.209,
+    "ratio": 1.031
+  },
+  {
+    "site": "FastGPU",
+    "page": "https://fastgpu.co/llm-tokens-per-second",
+    "on": "2026-12-28",
+    "runs": 88,
+    "models": 6,
+    "cards": 5,
+    "typical": 0.141,
+    "wide": 0.283,
+    "ratio": 0.944
+  }
+]

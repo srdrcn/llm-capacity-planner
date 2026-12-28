@@ -50,7 +50,7 @@ export function usual(purpose: Purpose, people: number, thinks: boolean): Load {
   if (purpose === 'documents')
     return { people, perHour: 1, prompt: 16_000, cached: 0.4, answer: thinks ? 2300 : 800, thinking: thinks ? 1500 : 0, ...spread, longest: 64_000, gapS: 180, tokS: thinks ? 30 : 20, waitS: 10 };
   const perHour = (AGENT_HOUR.find(([most]) => people <= most) as [number, number])[1];
-  return { people, perHour, prompt: 100_000, cached: 0.9, answer: 700, thinking: thinks ? 200 : 0, promptSpread: 0.5, answerSpread: 1.5, longest: 200_000, gapS: 30, tokS: 40, waitS: 10 };
+  return { people, perHour, prompt: 100_000, cached: 0.95, answer: 850, thinking: thinks ? 250 : 0, promptSpread: 0.5, answerSpread: 1.5, longest: 200_000, gapS: 30, tokS: 30, waitS: 10 };
 }
 
 /** Requests a second at the busiest moments, of everybody together. */

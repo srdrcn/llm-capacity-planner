@@ -46,6 +46,8 @@ export interface CardKernels {
   system: string;
   /** Compute capability × 10. */
   sm: number;
+  /** Cards of a server of this kind. */
+  perServer?: number;
   rates: Rates;
   linear: Partial<Record<WeightKernel, number[]>>;
   /** Several kernels may run a format: the engine's choice depends on the version, the fastest is assumed. */
