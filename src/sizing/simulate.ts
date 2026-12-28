@@ -88,7 +88,8 @@ export function simulate(e: Engine, requests: readonly Request[], arrivals: Arra
       left -= slice;
       tokens += slice;
     };
-    for (const r of reading) if (left > 0) read(r);
+    // At most one, and for that one there is always room: the others it began with were read whole.
+    for (const r of reading) read(r);
     while (head < came && left > 0 && writing.length + reading.length < e.requests) {
       const need = whole(head);
       // A conversation larger than the whole room is served alone: the plan warns of it elsewhere.

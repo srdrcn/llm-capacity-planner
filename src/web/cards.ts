@@ -141,12 +141,14 @@ export function parseTables(html: string): Spec[] {
     const table = part.slice(0, part.indexOf('</table>'));
     if (!table.includes('andwidth')) continue;
     const grid = gridOf(table);
-    const column = (heading: RegExp) => Math.max(...grid.filter((r) => r.head).map((r) => r.cells.findIndex((c) => heading.test(c))));
-    const [name, size, bandwidth, form] = [column(/^model/i), column(/^size \( gi?b \)/i), column(/^bandwidth \( gb ?\/ ?s \)/i), column(/form factor/i)];
+    // Headings without their spaces, which follow the links in them: "Bandwidth ( GB /s)".
+    const column = (heading: RegExp) => Math.max(...grid.filter((r) => r.head).map((r) => r.cells.findIndex((c) => heading.test(c.replace(/ /g, '')))));
+    const [name, size, bandwidth, form] = [column(/^model/i), column(/^size\(gi?b\)/i), column(/^bandwidth\(gb\/s\)/i), column(/formfactor/i)];
     if (name < 0 || size < 0 || bandwidth < 0) continue;
     for (const { head, cells } of grid) {
       const [gbs] = numbers(cells[bandwidth] ?? '');
-      if (head || !gbs) continue;
+      // "4× 200": several chips on one board, each a card of its own to the engine.
+      if (head || !gbs || /×/.test(cells[bandwidth] as string)) continue;
       const board = /pcie|sxm/i.exec(cells[form] ?? '')?.[0].toLowerCase() as Spec['board'];
       for (const memoryGB of numbers(cells[size] ?? '')) out.push({ tokens: tokens(cells[name] ?? ''), memoryGB, bandwidthGBs: gbs, ...(board ? { board } : {}) });
     }
@@ -160,18 +162,15 @@ function specOf(sku: Sku, specs: readonly Spec[]): Spec | undefined {
   return same.sort((a, b) => b.bandwidthGBs - a.bandwidthGBs)[0];
 }
 
-/** No PCIe board draws more than this, W (it is the most of the SXM boards that also exist as one). */
+type Segment = Gpu['segment'];
+
+/** No PCIe board of a data-centre card draws more than this, W (it is the most of the SXM boards that also exist as one). */
 const BOARD_W = 700;
 /** Cards of an SXM server. */
 const SXM_SERVER = 8;
 
-/** Whether the card is only sold inside a server of 8 (Card.soldIn): no PCIe board of it is known. */
-function soldIn(sku: Sku, specs: readonly Spec[]): number {
-  const boards = specs.flatMap((s) => (s.board && isSame(sku, s.tokens) ? [s.board] : []));
-  return (boards.length ? boards.every((b) => b === 'sxm') : sku.powerW > BOARD_W) ? SXM_SERVER : 1;
-}
-
-type Segment = Gpu['segment'];
+/** Whether the card is only sold inside a server of 8 (Card.soldIn): it draws more than a PCIe board does, and none of it is known. */
+const soldIn = (sku: Sku, segment: Segment, specs: readonly Spec[]): number => (segment === 'datacenter' && sku.powerW > BOARD_W && !specs.some((s) => s.board === 'pcie' && isSame(sku, s.tokens)) ? SXM_SERVER : 1);
 
 /** Datacenter boards are a letter and a number (B200, H100, L40s); workstation ones RTX PRO / Ada / A; GeForce the rest. */
 export function segmentOf(name: string): Segment | undefined {
@@ -250,7 +249,7 @@ function toCard(sku: Sku, specs: readonly Spec[], more: readonly Spec[], bandwid
     priceUsd: sku.priceUsd,
     powerW: sku.powerW,
     year: sku.year,
-    soldIn: soldIn(sku, more),
+    soldIn: soldIn(sku, segment, more),
     // Proposed: a professional card with FP8 kernels and room for a language model.
     proposed: segment !== 'consumer' && sku.cc >= 8.9 && memoryGB >= 40 && !NOT_PROPOSED.test(sku.name),
   };

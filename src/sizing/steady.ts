@@ -78,7 +78,7 @@ export function busy(e: Engine, l: Load, perSecond: number, slower = 1): Busy {
     const read = (n: number) => {
       const slice = Math.max(1, e.stepTokens - n);
       const load = { writing: n, context, reading: Math.min(fresh, slice), before: Math.min(fresh, slice) * (l.prompt - fresh / 2) * sizes.uneven };
-      return Math.max(1, fresh / slice) * (stepUs(e.cost, load) - (n > 0 ? stepUs(e.cost, { writing: n, context }) : 0));
+      return Math.max(1, fresh / slice) * (stepUs(e.cost, load) - word(n));
     };
     const odds: number[] = [0];
     let top = 0;

@@ -44,7 +44,7 @@ export const toBuy = (card: Pick<CardAnswer, 'soldIn'>, cards: number): number =
 
 /**
  * A server without its cards, dollars: the machine, and its own memory, which should be twice that of its cards. Nobody
- * publishes these prices as data; the rule is within 15 % of eight complete offers of 2026, from one card to eight of
+ * publishes these prices as data; the rule is within 16 % of eight complete offers of 2026, from one card to eight of
  * the largest (docs/web.md).
  */
 const MACHINE_USD = 8000;
