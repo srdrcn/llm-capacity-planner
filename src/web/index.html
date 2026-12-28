@@ -4,464 +4,80 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kaç GPU gerekir?</title>
-<style>
-:root {
-  color-scheme: light;
-  --page: #f6f6f4; --surface: #ffffff; --line: #e2e2de; --text: #191919; --muted: #666666;
-  --accent: #1b64be; --accent-text: #ffffff; --accent-soft: #eaf2fd;
-  --s1: #257de0; --s2: #f47230; --s3: #00b894; --rest: #e6e6e2;
-  --warn-soft: #fff5e0; --warn-line: #f2c55c; --bad-soft: #fdeceb; --bad-line: #e89a98;
-}
-@media (prefers-color-scheme: dark) {
-  :root:where(:not([data-theme="light"])) {
-    color-scheme: dark;
-    --page: #111111; --surface: #191919; --line: #333333; --text: #efefef; --muted: #9c9c9c;
-    --accent: #6aabf1; --accent-text: #101010; --accent-soft: #1c2a3a;
-    --s1: #338ced; --s2: #e76624; --s3: #00a888; --rest: #383838;
-    --warn-soft: #2d2513; --warn-line: #7a5c17; --bad-soft: #331a1a; --bad-line: #7c3a3a;
-  }
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --page: #111111; --surface: #191919; --line: #333333; --text: #efefef; --muted: #9c9c9c;
-  --accent: #6aabf1; --accent-text: #101010; --accent-soft: #1c2a3a;
-  --s1: #338ced; --s2: #e76624; --s3: #00a888; --rest: #383838;
-  --warn-soft: #2d2513; --warn-line: #7a5c17; --bad-soft: #331a1a; --bad-line: #7c3a3a;
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 820px; margin: 0 auto; padding: 32px 16px 64px; }
-h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; }
-h2 { font-size: 20px; line-height: 1.3; margin: 0 0 12px; }
-h3 { font-size: 16px; margin: 20px 0 4px; }
-p { margin: 0 0 12px; }
-.muted { color: var(--muted); }
-.small { font-size: 14px; }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px; margin-top: 18px; }
-fieldset { border: 0; padding: 0; margin: 0 0 24px; min-width: 0; }
-legend, .label { font-weight: 600; padding: 0; margin: 0 0 8px; display: block; }
-.choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.choice { position: relative; }
-.choice input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-.choice span.box { display: block; height: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
-.choice b { display: block; }
-.choice .box > span { display: block; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
-.choice .box > span.model { color: var(--text); margin-top: 6px; }
-.choice input:checked + .box { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.choice input:focus-visible + .box { outline: 3px solid var(--accent); outline-offset: 2px; }
-.choice input:disabled { cursor: default; }
-.choice input:disabled + .box { opacity: .55; }
-input[type=number], input[type=text], select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 100%; min-height: 44px; }
-input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.people { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.people input { width: 140px; }
-button { font: inherit; cursor: pointer; }
-.chip { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 8px 14px; min-height: 40px; }
-.go { background: var(--accent); color: var(--accent-text); border: 0; border-radius: 10px; font-weight: 600; padding: 12px 24px; min-height: 48px; width: 100%; }
-.go:disabled { opacity: .6; cursor: progress; }
-.link { background: none; border: 0; color: var(--accent); padding: 8px 0; text-decoration: underline; text-underline-offset: 3px; }
-a { color: var(--accent); }
-.found { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; max-height: 260px; overflow: auto; }
-.found button { display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); padding: 10px 12px; overflow-wrap: anywhere; }
-.found li:last-child button { border-bottom: 0; }
-.found button:hover { background: var(--accent-soft); }
-.found small { color: var(--muted); white-space: nowrap; }
-.big { font-size: 34px; line-height: 1.15; font-weight: 700; margin: 2px 0 6px; }
-.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 18px 0; }
-.fact { border-top: 2px solid var(--line); padding-top: 8px; }
-.fact b { display: block; font-size: 20px; }
-.note { border: 1px solid var(--warn-line); background: var(--warn-soft); border-radius: 10px; padding: 12px 14px; margin: 14px 0; }
-.note.bad { border-color: var(--bad-line); background: var(--bad-soft); }
-.note p:last-child { margin: 0; }
-ol.why { padding-left: 22px; margin: 0; }
-ol.why > li { margin-bottom: 18px; padding-left: 4px; }
-ol.why > li::marker { font-weight: 700; }
-.bar { display: flex; gap: 2px; height: 30px; margin: 12px 0 10px; }
-.bar div { min-width: 3px; border-radius: 3px; }
-.bar div:first-child { border-radius: 6px 3px 3px 6px; }
-.bar div:last-child { border-radius: 3px 6px 6px 3px; }
-.scroll { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-size: 15px; }
-th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; }
-th, td { padding: 9px 10px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-td.n, th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-tr.chosen td { font-weight: 600; }
-.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
-details { border-top: 1px solid var(--line); padding: 12px 0 4px; }
-details:first-of-type { margin-top: 4px; }
-summary { cursor: pointer; font-weight: 600; min-height: 32px; }
-details > :not(summary) { margin-top: 10px; }
-.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.grid label { font-size: 14px; }
-.grid label > span { display: block; font-weight: 600; margin-bottom: 4px; }
-.grid small { color: var(--muted); }
-dl { margin: 0; }
-dt { font-weight: 600; margin-top: 10px; }
-dd { margin: 0; color: var(--muted); }
-code { font-size: 14px; overflow-wrap: anywhere; }
-#tip { position: fixed; pointer-events: none; background: var(--text); color: var(--page); border-radius: 8px; padding: 6px 10px; font-size: 14px; max-width: 260px; z-index: 5; }
-[hidden] { display: none !important; }
-@media (max-width: 620px) {
-  main { padding-top: 20px; }
-  .card { padding: 16px; }
-  .choices, .facts, .grid { grid-template-columns: minmax(0, 1fr); }
-  .big { font-size: 28px; }
-  ol.why { padding-left: 18px; }
-  table.parts tr { display: grid; grid-template-columns: 1fr auto; border-bottom: 1px solid var(--line); padding: 8px 0; }
-  table.parts td { border: 0; padding: 0; }
-  table.parts td:last-child { grid-column: 1 / -1; }
-  table.options thead { display: none; }
-  table.options tr { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); gap: 0 8px; border-bottom: 1px solid var(--line); padding: 10px 0; }
-  table.options td { border: 0; padding: 0; text-align: left; white-space: normal; }
-  table.options td:first-child { grid-column: 1 / -1; }
-  table.options td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); font-weight: 400; }
-}
-</style>
+<meta name="description" content="Kendi sunucunuzda bir yapay zekâ modeli çalıştırmak için hangi karttan kaç tane gerektiğini, nedenini ve bedelini gösterir.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='7' width='26' height='18' rx='4' fill='%23257de0'/%3E%3Ccircle cx='12' cy='16' r='5' fill='%23fff'/%3E%3Cpath d='M21 11v10M25 11v10' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
+<style>/* page.css */</style>
 </head>
 <body>
-<main>
+<header class="top">
   <h1>Kaç GPU gerekir?</h1>
-  <p class="muted">Kendi sunucunda bir yapay zekâ modeli çalıştırmak için hangi karttan kaç tane gerektiğini hesaplar.</p>
-
-  <form id="form" class="card">
+  <p>Kendi sunucunuzda bir yapay zekâ modeli çalıştırmak için hangi karttan kaç tane gerektiğini, nedenini ve bedelini gösterir.</p>
+</header>
+<div class="layout">
+  <form id="ask" class="card">
     <fieldset>
-      <legend>Ne için kullanılacak?</legend>
-      <div class="choices">
-        <label class="choice"><input type="radio" name="purpose" value="chat" checked><span class="box"><b>Sohbet</b><span>Soru sorma, yazı yazdırma</span></span></label>
-        <label class="choice"><input type="radio" name="purpose" value="documents"><span class="box"><b>Belge</b><span>Uzun belgeleri okuma, özetleme</span></span></label>
-        <label class="choice"><input type="radio" name="purpose" value="code"><span class="box"><b>Kod</b><span>Kod yazan araçlar, ajanlar</span></span></label>
-      </div>
+      <legend>1. Hangi model?</legend>
+      <div id="models" class="rows"></div>
+      <label class="search"><span class="unseen">Başka bir model ara</span><input id="words" type="search" autocomplete="off" spellcheck="false" placeholder="Başka model ara: gpt-oss, Qwen3…"></label>
+      <ul id="found" class="found" hidden></ul>
+      <p id="modelNote" class="small muted" role="status">Güncel modeller aranıyor…</p>
     </fieldset>
     <fieldset>
-      <label class="label" for="people">Kaç kişi kullanacak?</label>
+      <legend>2. Ne için kullanılacak?</legend>
+      <div id="purpose"></div>
+    </fieldset>
+    <fieldset>
+      <label class="ask-label" for="people">3. Kaç kişi kullanacak?</label>
       <div class="people">
-        <input id="people" type="number" inputmode="numeric" min="1" max="1000000" value="200" required>
-        <button type="button" class="chip" data-people="50">50</button>
-        <button type="button" class="chip" data-people="200">200</button>
-        <button type="button" class="chip" data-people="1000">1.000</button>
-        <button type="button" class="chip" data-people="5000">5.000</button>
+        <input id="people" type="number" inputmode="numeric" min="1" max="1000000" required>
+        <input id="peopleSlide" type="range" min="0" max="1000" aria-label="Kişi sayısı">
       </div>
+      <p class="small muted">Toplam kullanıcı sayısı. Hepsi aynı anda yazmaz; bunu hesap yapar.</p>
     </fieldset>
     <fieldset>
-      <legend>Hangi model?</legend>
-      <div class="choices" id="sizes"></div>
-      <p class="small muted" id="modelsNote" role="status" style="margin:10px 0 2px">Güncel modeller aranıyor…</p>
-      <button type="button" class="link" id="other" aria-expanded="false" aria-controls="searchBox">Başka bir model seç</button>
-      <div id="searchBox" hidden>
-        <label class="small" for="words">Model adı</label>
-        <input id="words" type="text" autocomplete="off" spellcheck="false" placeholder="örneğin gpt-oss veya Qwen3.8">
-        <ul class="found" id="found" hidden></ul>
-        <p class="small muted" id="searchNote" role="status"></p>
-      </div>
+      <legend>4. Hangi kart?</legend>
+      <div id="mode"></div>
+      <div id="modeMore"></div>
     </fieldset>
-    <fieldset>
-      <label class="label" for="card">Belli bir kartın var mı?</label>
-      <select id="card"><option value="">Yok, en uygununu öner</option></select>
-    </fieldset>
-    <button class="go" id="go">Hesapla</button>
+    <details id="assume">
+      <summary>Varsayımları değiştir</summary>
+      <div id="assumptions"></div>
+    </details>
   </form>
-
-  <div id="result" aria-live="polite"></div>
-  <div id="status"></div>
-</main>
-<div id="tip" hidden></div>
-<script>
-const $ = (id) => document.getElementById(id);
-/** An element with attributes and children; text is always set as text, never as HTML. */
-function h(tag, attrs, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v === undefined || v === false) continue;
-    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else if (k === 'style') e.style.cssText = v;
-    else e.setAttribute(k, v === true ? '' : v);
-  }
-  e.append(...kids.flat().filter((k) => k !== undefined && k !== null && k !== false));
-  return e;
-}
-const n = (x, d = 0) => x.toLocaleString('tr-TR', { maximumFractionDigits: d });
-/** Large or small numbers without false precision. */
-const about = (x) => n(x, x < 10 ? 1 : 0);
-const usd = (x) => `${n(x)} $`;
-const gb = (x) => `${n(x, x < 10 ? 1 : 0)} GB`;
-const date = (iso) => new Date(iso).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-const day = (iso) => new Date(iso).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
-const seconds = (s) => (s < 1 ? '1 saniyeden az' : s < 90 ? `${n(s)} saniye` : `${n(s / 60)} dakika`);
-const shortName = (id) => id.slice(id.indexOf('/') + 1);
-const owner = (id) => id.slice(0, id.indexOf('/'));
-/** A token is about half a Turkish word. */
-const words = (tokens) => n(Math.round(tokens / 2 / 50) * 50 || Math.round(tokens / 2));
-
-async function api(path, body) {
-  let res;
-  try {
-    res = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
-  } catch {
-    throw Object.assign(new Error('offline'), { problem: 'offline' });
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { problem: data.problem || 'server' });
-  return data;
-}
-
-// --- the form ---------------------------------------------------------------------------------------------------------
-const SIZE_TEXT = {
-  small: ['Küçük', 'Hızlı ve ucuz: özet, basit sorular'],
-  medium: ['Orta', 'Çoğu iş için dengeli seçim'],
-  large: ['Büyük', 'Zor işler; pahalı, çok kart ister'],
-};
-let picked;          // model id
-let changed = {};    // assumptions the user edited
-let status;          // /api/status
-
-function sizeChoices(sizes) {
-  $('sizes').replaceChildren(...Object.entries(SIZE_TEXT).map(([key, [title, text]]) => {
-    const m = sizes?.[key]?.[0];
-    const input = h('input', { type: 'radio', name: 'size', value: m?.id ?? '', disabled: !m, onchange: () => choose(m.id) });
-    return h('label', { class: 'choice' }, input, h('span', { class: 'box' }, h('b', {}, title), h('span', {}, text), m && h('span', { class: 'model' }, shortName(m.id))));
-  }));
-}
-function choose(id, viaSearch) {
-  picked = id;
-  for (const r of document.querySelectorAll('input[name=size]')) r.checked = r.value === id;
-  if (viaSearch) $('searchNote').textContent = `Seçilen model: ${id}`;
-  else $('searchNote').textContent = '';
-}
-async function loadModels() {
-  sizeChoices();
-  try {
-    const s = await api('/api/models');
-    sizeChoices(s.sizes);
-    const first = s.sizes.medium[0] ?? s.sizes.small[0] ?? s.sizes.large[0];
-    if (first && !picked) choose(first.id);
-    $('modelsNote').textContent = `Son bir yılın ticari kullanıma açık modelleri arasında şu an en çok indirilenler (${s.source}, ${date(s.readAt)}).`;
-  } catch {
-    $('modelsNote').textContent = 'Model listesine şu an ulaşılamıyor. Modelin tam adını biliyorsan aşağıya yazabilirsin.';
-    openSearch();
-  }
-}
-async function loadCards() {
-  const cards = await api('/api/gpus').catch(() => []);
-  const group = (label, list) => list.length && h('optgroup', { label }, list.map((c) => h('option', { value: c.gpu.id }, `${c.gpu.name} (${n(c.gpu.nominalGB)} GB)`)));
-  $('card').append(...[
-    group('Sunucu kartları', cards.filter((c) => c.gpu.segment === 'datacenter')),
-    group('İş istasyonu kartları', cards.filter((c) => c.gpu.segment === 'workstation')),
-    group('Oyuncu kartları', cards.filter((c) => c.gpu.segment === 'consumer')),
-  ].filter(Boolean));
-}
-function openSearch() {
-  $('searchBox').hidden = false;
-  $('other').setAttribute('aria-expanded', 'true');
-}
-$('other').onclick = () => {
-  const open = $('searchBox').hidden;
-  $('searchBox').hidden = !open;
-  $('other').setAttribute('aria-expanded', String(open));
-  if (open) $('words').focus();
-};
-let timer, asked = 0;
-$('words').oninput = () => {
-  clearTimeout(timer);
-  const q = $('words').value.trim();
-  if (q.length < 2) return void ($('found').hidden = true);
-  timer = setTimeout(async () => {
-    const mine = ++asked;
-    $('searchNote').textContent = 'Aranıyor…';
-    const r = await api(`/api/models?q=${encodeURIComponent(q)}`).catch(() => undefined);
-    if (mine !== asked) return;
-    const list = r?.models ?? [];
-    $('found').hidden = list.length === 0;
-    $('found').replaceChildren(...list.map((m) => h('li', {}, h('button', { type: 'button', onclick: () => { choose(m.id, true); $('found').hidden = true; } }, m.id, m.paramsB && h('small', {}, `${about(m.paramsB)} milyar parametre`)))));
-    if (list.length) $('searchNote').textContent = '';
-    else if (/^[\w.-]+\/[\w.-]+$/.test(q)) choose(q, true);
-    else $('searchNote').textContent = r ? 'Bu adla bir model bulunamadı.' : 'Arama kaynağına şu an ulaşılamıyor.';
-  }, 350);
-};
-for (const b of document.querySelectorAll('[data-people]')) b.onclick = () => { $('people').value = b.dataset.people; };
-for (const r of document.querySelectorAll('input[name=purpose]')) r.onchange = () => { changed = {}; };
-
-// --- the answer -------------------------------------------------------------------------------------------------------
-const PROBLEM = {
-  offline: ['Sunucuya ulaşılamıyor', 'İnternet bağlantını kontrol edip yeniden dene.'],
-  unreachable: ['Veri kaynağına şu an ulaşılamıyor', 'Bilgiler her seferinde canlı okunuyor; eski bir bilgi göstermek yerine bekliyorum. Birkaç dakika sonra yeniden dene.'],
-  'not-found': ['Bu model bulunamadı', 'Adını kontrol et ya da aramadan seç.'],
-  gated: ['Bu model izin istiyor', 'Yayıncısı lisans onayı olmadan dosyalarını açmıyor. Başka bir model seç.'],
-  unreadable: ['Bu model hesaplanamadı', 'Dosyaları desteklenen biçimde değil. Başka bir sürümünü dene.'],
-  'bad-request': ['Girilen değerlerden biri geçersiz', 'Sayıları kontrol edip yeniden dene.'],
-  server: ['Beklenmeyen bir hata oldu', 'Birazdan yeniden dene.'],
-};
-$('form').onsubmit = (e) => { e.preventDefault(); run(); };
-
-async function run() {
-  if (!picked) { openSearch(); $('searchNote').textContent = 'Önce bir model seç.'; return; }
-  const body = { model: picked, purpose: document.querySelector('input[name=purpose]:checked').value, people: Number($('people').value), ...changed };
-  if ($('card').value) body.card = $('card').value;
-  $('go').disabled = true;
-  $('go').textContent = 'Hesaplanıyor…';
-  $('result').replaceChildren(h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, 'Modelin dosya bilgileri okunuyor. Bir model ilk kez sorulduğunda yarım dakika sürebilir.')));
-  try {
-    show(await api('/api/advise', body));
-  } catch (e) {
-    const [title, text] = PROBLEM[e.problem] ?? PROBLEM.server;
-    $('result').replaceChildren(h('div', { class: 'card' }, h('h2', {}, title), h('p', {}, text), e.problem !== 'offline' && h('details', {}, h('summary', {}, 'Ayrıntı'), h('code', {}, e.message))));
-  } finally {
-    $('go').disabled = false;
-    $('go').textContent = 'Hesapla';
-    $('result').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-  }
-}
-
-const FORMAT = { FP8: 'FP8 (sayı başına 1 bayt)', BF16: 'BF16 (sayı başına 2 bayt)', MXFP4: 'MXFP4 (sayı başına yarım bayt)', NVFP4: 'NVFP4 (sayı başına yarım bayt)', INT4: 'INT4 (sayı başına yarım bayt)', INT8: 'INT8 (sayı başına 1 bayt)' };
-const FAMILY = {
-  dense: 'Yoğun (dense): her kelimede modelin tamamı çalışır.',
-  MoE: 'Uzman karışımı (MoE): model büyüktür ama her kelimede küçük bir parçası çalışır. Belleği çok ister, hızı yüksektir.',
-  MLA: 'MLA: konuşma hafızasını sıkıştırarak tutar.',
-  hybrid: 'Karma (hybrid): bazı katmanlar konuşmayı sabit boyutta özetler, uzun metinlerde bellekten kazandırır.',
-  multimodal: 'Çok kipli: yazının yanında görsel de okur.',
-};
-/** The engine's caveats, which the planner words in English. */
-const NOTES = [
-  [/^partly supported/, 'Motor (vLLM) bu modeli bu kartta en hızlı yoldan çalıştıramıyor; hız tahminin altında kalabilir.'],
-  [/^engine support on this card not verified/, 'Bu modelin bu kartta çalıştığına dair doğrulanmış bir kayıt yok.'],
-  [/^pipeline parallelism not verified/, 'Modelin kartlara art arda bölünmesi bu model için denenmemiş.'],
-  [/over PCIe/, 'Kartlar arasında NVLink yok; normal yuva hattından (PCIe) konuşuyorlar, bu da biraz yavaşlatır.'],
-  [/./, 'Motorun bu kart için bir uyarısı var; özgün metni teknik ayrıntılarda.'],
-];
-const noteText = (o) => [...new Set(o.notes.map((t) => NOTES.find(([re]) => re.test(t))[1]))];
-const partText = (o) => (o.partial ? ' (kısmi destek)' : '');
-
-function show(a) {
-  const { load: l, best: b, model: m } = a;
-  if (!b) {
-    $('result').replaceChildren(h('div', { class: 'card' },
-      h('h2', {}, 'Bu model eldeki kartlarla bu işe yetişmiyor'),
-      h('p', {}, `${shortName(m.id)}, tek sunucudaki en büyük kartlarla bile ${n(l.maxTokens)} token uzunluğundaki istekleri ${n(l.tokS)} token/saniye hızında karşılayamıyor.`),
-      h('p', { style: 'margin:0' }, 'Daha küçük bir model seç ya da aşağıdan en uzun istek boyunu düşür.')), assumptions(a));
-    return;
-  }
-  const first = a.options[0];
-  $('result').replaceChildren(
-    h('section', { class: 'card' },
-      h('p', { class: 'muted', style: 'margin:0' }, `${n(l.people)} kişi, ${shortName(m.id)}`),
-      h('p', { class: 'big' }, `${n(b.gpus)} adet ${b.card}`),
-      h('p', {}, `${n(b.memoryGB)} GB bellekli kart, ${n(b.servers)} sunucuda. Kartların liste fiyatı toplam yaklaşık ${usd(b.priceUsd)}; sunucu, elektrik ve vergi hariç.`),
-      a.cardMissing && h('div', { class: 'note' }, h('p', {}, 'Seçtiğin kart bu modeli bu hızda taşımıyor, bu yüzden en uygun olanı gösteriyorum.')),
-      h('div', { class: 'facts' },
-        h('div', { class: 'fact' }, h('b', {}, `${n(l.peak)} istek`), h('span', { class: 'small muted' }, 'en yoğun anda aynı anda yanıtlanır')),
-        h('div', { class: 'fact' }, h('b', {}, `${n(l.tokS)} token/sn`), h('span', { class: 'small muted' }, 'yoğunken kişi başı en düşük hız, okuma hızının üstünde')),
-        h('div', { class: 'fact' }, h('b', {}, seconds((b.waitS[0] + b.waitS[1]) / 2)), h('span', { class: 'small muted' }, 'yoğunken ilk kelimeye kadar bekleme'))),
-      doubt(b, m),
-      h('p', {}, `Bir sunucu bozulduğunda hizmet hiç yavaşlamasın istersen ${n(b.spare.gpus)} kart al (yaklaşık ${usd(b.spare.priceUsd)}).`),
-      b.cardId !== first.cardId && first.priceUsd < b.priceUsd * 0.95 && h('p', { style: 'margin:0' }, `Aynı işi ${n(first.gpus)} adet ${first.card} yaklaşık ${usd(first.priceUsd)} karşılığında yapıyor.`)),
-    why(a), others(a), assumptions(a), technical(a));
-}
-
-function doubt(b, m) {
-  const lines = noteText(b);
-  if (!m.compatChecked) lines.push('Bu model için doğrulanmış bir uyumluluk kaydı yok; yeni modellerde bu olağan. Almadan önce motorun onu açtığını kiralık bir kartta dene.');
-  const w = b.worst;
-  if (!w) lines.unshift('Bu birleşim için hız tahmini çok belirsiz: almadan önce bir kart kiralayıp dene.');
-  else if (w.gpus > b.gpus) lines.unshift(`Hız bir tahmindir. Tahmin fazla iyimser çıkarsa ${n(w.gpus)} kart gerekebilir; büyük bir alımdan önce bir kartla dene.`);
-  return lines.length > 0 && h('div', { class: 'note' }, lines.map((t) => h('p', {}, t)));
-}
-
-function why(a) {
-  const { load: l, best: b } = a;
-  const mem = b.memory;
-  const parts = [
-    ['var(--s1)', 'Modelin kendisi', mem.weights, 'Modelin öğrendiği sayılar (ağırlıklar). Kimse kullanmasa da yer kaplar.'],
-    ['var(--s2)', 'Çalışma payı', mem.working, 'Hesap sırasında gereken geçici alan. En kötü hâli sayılır.'],
-    ['var(--s3)', 'Konuşma hafızası', mem.talks, `KV cache: her konuşmanın o ana kadar yazılanları. Konuşma başına yaklaşık ${gb(mem.perTalk)}; bu alan dolarsa yeni istekler sıraya girer.`],
-    ['var(--rest)', 'Boş bırakılan', mem.kept, 'Motorun taşmaya karşı ayırdığı güvenlik payı.'],
-  ];
-  const tip = $('tip');
-  const bar = h('div', { class: 'bar', role: 'img', 'aria-label': parts.map(([, name, v]) => `${name} ${gb(v)}`).join(', ') },
-    parts.map(([color, name, v]) => h('div', {
-      style: `flex:${Math.max(v, 0.01)} 1 0;background:${color}`,
-      onpointermove: (e) => { tip.textContent = `${name}: ${gb(v)}`; tip.hidden = false; tip.style.left = `${Math.min(e.clientX + 12, innerWidth - 230)}px`; tip.style.top = `${e.clientY + 14}px`; },
-      onpointerleave: () => { tip.hidden = true; },
-    })));
-  const per = b.perCopy > 1 ? `Model ${b.perCopy} karta bölünür; bu grup` : 'Bir kart';
-  return h('section', { class: 'card' }, h('h2', {}, 'Neden bu kadar?'),
-    h('ol', { class: 'why' },
-      h('li', {}, h('b', {}, `${n(l.people)} kişiden aynı anda yaklaşık ${n(l.peak)} istek gelir`),
-        h('p', {}, `En yoğun saatte kişi başı ${about(l.perHour)} istek varsayıyorum. Bir yanıt yaklaşık ${words(l.answerTokens)} kelime ve ${n(l.answerS)} saniye sürüyor. Bu, ortalama ${about(l.average)} isteğin aynı anda çalışması demek; rastgele yığılmalar için ${n(l.peak)} olarak hesaplıyorum.`)),
-      h('li', {}, h('b', {}, `${per} aynı anda ${n(b.atOnce)} isteği taşır`),
-        h('p', {}, b.limitedBy === 'memory'
-          ? 'Sınırı bellek koyuyor: kart daha fazlasını hesaplayabilirdi, ama konuşma hafızası doluyor.'
-          : `Sınırı hız koyuyor: bellekte yer olsa da daha fazla istekte kişi başı hız saniyede ${n(l.tokS)} tokenin altına düşüyor.`),
-        h('p', { class: 'small muted', style: 'margin:0' }, `Bir kartın belleği (kullanılabilir ${gb(mem.card)}) nereye gidiyor:`),
-        bar,
-        h('div', { class: 'scroll' }, h('table', { class: 'parts' }, h('tbody', {}, parts.map(([color, name, v, text]) => h('tr', {}, h('td', { style: 'min-width:150px' }, h('span', { class: 'swatch', style: `background:${color}` }), name), h('td', { class: 'n' }, gb(v)), h('td', { class: 'small muted' }, text))))))),
-      h('li', {}, h('b', {}, b.copies > 1 ? `${n(l.peak)} istek için modelin ${n(b.copies)} kopyası gerekir` : 'Modelin tek kopyası yeter'),
-        h('p', { style: 'margin:0' }, `${n(l.peak)} ÷ ${n(b.atOnce)}, yukarı yuvarlanınca ${n(b.copies)} kopya${b.perCopy > 1 ? `; kopya başına ${b.perCopy} kart` : ''}. Toplam ${n(b.gpus)} kart.`))));
-}
-
-function others(a) {
-  return a.options.length > 1 && h('section', { class: 'card' }, h('h2', {}, 'Diğer kartlarla'),
-    h('div', { class: 'scroll' }, h('table', { class: 'options' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'Kart'), h('th', { class: 'n' }, 'Adet'), h('th', { class: 'n' }, 'Sunucu'), h('th', { class: 'n' }, 'Kart bedeli'), h('th', { class: 'n' }, 'Kötü ihtimalde'))),
-      h('tbody', {}, a.options.map((o) => h('tr', { class: o.cardId === a.best.cardId ? 'chosen' : undefined }, h('td', {}, `${o.card}${partText(o)}`), h('td', { class: 'n', 'data-label': 'Adet' }, n(o.gpus)), h('td', { class: 'n', 'data-label': 'Sunucu' }, n(o.servers)), h('td', { class: 'n', 'data-label': 'Bedel' }, usd(o.priceUsd)), h('td', { class: 'n', 'data-label': 'Kötü ihtimalde' }, o.worst ? `${n(o.worst.gpus)} kart` : 'belirsiz')))))),
-    h('p', { class: 'small muted', style: 'margin:12px 0 0' }, 'Sıralama, beklenen bedel ile kötü ihtimaldeki bedelin ortalamasına göre: iki durumda da az kartla yeten seçenek öne geçer. Motorun tam desteklemediği kartları, dörtte bir oranında pahalıymış gibi sayarak geriye alıyorum. Fiyatlar yaklaşık liste fiyatıdır; teklif aldığında kendi fiyatınla karşılaştır.'));
-}
-
-const FIELDS = [
-  ['perHour', 'Yoğun saatte kişi başı istek', 'any', () => ''],
-  ['answerTokens', 'Bir yanıtın uzunluğu (token)', '1', (v) => `yaklaşık ${words(v)} kelime; düşünen modellerde düşünme de sayılır`],
-  ['promptTokens', 'Tipik soru ve geçmişi (token)', '1', (v) => `yaklaşık ${words(v)} kelime`],
-  ['maxTokens', 'İzin verilen en uzun istek (token)', '1', (v) => `yaklaşık ${words(v)} kelime`],
-  ['cachedPct', 'Tekrar eden metin (%)', 'any', () => 'önceki mesajlar, sabit yönergeler; yeniden hesaplanmaz'],
-  ['tokS', 'Kişi başı en düşük hız (token/sn)', 'any', () => '20, okuma hızının üstündedir'],
-];
-function assumptions(a) {
-  const inputs = FIELDS.map(([key, label, step, help]) => {
-    const small = h('small', {}, help(a.load[key]));
-    const input = h('input', { type: 'number', step, min: key === 'cachedPct' ? 0 : 'any' === step ? 0.1 : 1, value: a.load[key], oninput: (e) => { small.textContent = help(Number(e.target.value) || 0); } });
-    return { key, input, node: h('label', {}, h('span', {}, label), input, small) };
-  });
-  const again = () => {
-    for (const { key, input } of inputs) if (input.value !== '' && Number(input.value) !== a.load[key]) changed[key] = Number(input.value);
-    run();
-  };
-  return h('section', { class: 'card' }, h('h2', {}, 'Varsayımlar'),
-    h('p', { class: 'muted' }, 'Sonucu en çok bunlar değiştirir. Kendi rakamların varsa yaz.'),
-    h('form', { onsubmit: (e) => { e.preventDefault(); again(); } }, h('div', { class: 'grid' }, inputs.map((i) => i.node)),
-      h('button', { class: 'chip', style: 'margin-top:14px' }, 'Bu değerlerle yeniden hesapla')));
-}
-
-function technical(a) {
-  const { model: m, best: b } = a;
-  const s = status;
-  const check = s?.speed?.value;
-  const pct = (x) => `%${n(x * 100)}`;
-  return h('section', { class: 'card' }, h('h2', {}, 'Merak edenler için'),
-    h('details', {}, h('summary', {}, 'Teknik ayrıntılar'), h('dl', {},
-      h('dt', {}, 'Model'), h('dd', {}, h('a', { href: m.page, target: '_blank', rel: 'noopener noreferrer' }, m.id), m.id !== m.asked && shortName(m.asked) !== shortName(m.id) ? '. Yayıncının küçültülmüş FP8 sürümünü seçtim: yarı bellek ister, yanıt kalitesi neredeyse aynıdır.' : ''),
-      h('dt', {}, 'Sayı biçimi'), h('dd', {}, FORMAT[m.format] ?? m.format),
-      h('dt', {}, 'Mimari'), h('dd', {}, FAMILY[m.family] ?? m.family),
-      m.maxTokens && [h('dt', {}, 'Modelin okuyabildiği en uzun metin'), h('dd', {}, `${n(m.maxTokens)} token`)],
-      h('dt', {}, 'Çalıştıran motor'), h('dd', {}, `${m.engine}${s?.engine?.checked ? `; uyumluluk kuralları ${s.engine.checked} sürümüne göre` : ''}${s?.engine?.latest && s.engine.latest !== s.engine.checked ? ` (son sürüm ${s.engine.latest})` : ''}`),
-      h('dt', {}, 'Tek kişi kullanırken hız'), h('dd', {}, `saniyede yaklaşık ${n(b.aloneTokS)} token`),
-      h('dt', {}, 'Kartların en yüksek güç çekişi'), h('dd', {}, `${n((b.gpus * b.powerW) / 1000, 1)} kW`),
-      b.notes.length > 0 && [h('dt', {}, 'Motorun uyarıları (özgün metin)'), b.notes.map((t) => h('dd', { lang: 'en' }, t))])),
-    h('details', {}, h('summary', {}, 'Terimler'), h('dl', {},
-      h('dt', {}, 'Token'), h('dd', {}, 'Modelin okuyup yazdığı parça; Türkçede kabaca yarım kelime.'),
-      h('dt', {}, 'KV cache'), h('dd', {}, 'Modelin konuşmayı baştan okumamak için tuttuğu notlar. Konuşma uzadıkça büyür, her kişi için ayrıdır.'),
-      h('dt', {}, 'Bellek hızı'), h('dd', {}, 'Her yeni kelime için model bellekten baştan okunur; yazma hızını çoğunlukla bu belirler.'),
-      h('dt', {}, 'NVLink'), h('dd', {}, 'Kartlar arasındaki özel hızlı bağlantı. Model birden çok karta bölününce önem kazanır.'),
-      h('dt', {}, 'Kopya'), h('dd', {}, 'Modelin tek başına yanıt verebilen bir örneği. İstekler kopyalara dağıtılır.'))),
-    h('details', {}, h('summary', {}, 'Bilgiler nereden geliyor, ne kadar güvenilir?'), h('dl', {},
-      h('dt', {}, 'Model'), h('dd', {}, `${m.source} üzerindeki dosyalardan, sorulduğu anda. Ağırlıkların yeri tek tek toplanır; en güvenilir kısım budur.`),
-      s?.cards && [h('dt', {}, 'Kartlar ve fiyatlar'), h('dd', {}, `Açık iki tablodan (@huggingface/tasks paketi ve Epoch AI), son okuma ${date(s.cards.readAt)}. Kart bulunmuyorsa bu tablolarda henüz yoktur.`)],
-      h('dt', {}, 'Hız'), h('dd', {}, check?.accepted
-        ? `Spheron'un yayımladığı ${n(check.points)} canlı ölçümden öğrenildi (${date(check.learnedAt)}). Hiç görmediği bir modelde tipik hatası ${pct(check.after)}. ${check.cross ? `Öğrenmede kullanılmayan ikinci bir kaynakta da sınandı: InferenceX'in ${n(check.cross.points)} ölçümünde tipik hata ${pct(check.cross.after)} (öğrenmeden önce ${pct(check.cross.before)}).` : 'İkinci kaynakla (InferenceX) çapraz kontrol şu an yapılamadı.'} On tahminin dokuzunda gerçek hız, tahminin en çok ${pct(check.slower)} altında kalıyor; "kötü ihtimalde" sütunu bu payla, ölçülenlerden uzun istekler için yarım kat genişiyle hesaplanır.`
-        : 'Canlı ölçümler okunamadığı ya da daha iyi sonuç vermediği için motorla gelen eski katsayılar kullanılıyor; uzman karışımı (MoE) modellerde gerçek hız daha yüksek olabilir.'),
-      s?.engine?.checkedOn && [h('dt', {}, 'Uyumluluk'), h('dd', {}, `Hangi modelin hangi kartta çalıştığı motorun kodundan çıkarılmış kurallara dayanır; son kontrol ${day(s.engine.checkedOn)}.`)])));
-}
-
-loadModels();
-loadCards();
-api('/api/status').then((s) => { status = s; }).catch(() => {});
-</script>
+  <main id="answer">
+    <section class="card" id="verdict">
+      <div id="headline" aria-live="polite"><p class="muted">Örnek bir hesap hazırlanıyor…</p></div>
+      <div id="controls" class="controls" hidden></div>
+      <div id="tiles" class="tiles"></div>
+      <ul id="notes" class="notes"></ul>
+    </section>
+    <section class="card" id="scene" hidden>
+      <div class="head">
+        <h2 id="sceneTitle">En yoğun dakikalar böyle geçer</h2>
+        <button type="button" class="chip" id="pause">Durdur</button>
+      </div>
+      <p class="small muted" id="sceneNote"></p>
+      <canvas id="stage" role="img"></canvas>
+      <ul class="legend">
+        <li><i class="key" style="background:var(--s2)"></i>Bekleyen ya da okunan istek</li>
+        <li><i class="key" style="background:var(--s3)"></i>Yazılan cevap ve konuşmaların bellekteki yeri</li>
+        <li><i class="key" style="background:var(--s1)"></i>Modelin kapladığı bellek</li>
+      </ul>
+      <dl class="counters" id="counters"></dl>
+      <h3>Bir kişinin ekranında</h3>
+      <div id="screenPace"></div>
+      <div id="screen" class="screen"></div>
+    </section>
+    <section class="card" id="more" hidden>
+      <div class="tabs" role="tablist" aria-label="Ayrıntılar" id="tabs"></div>
+      <div id="panel" role="tabpanel" tabindex="0"></div>
+    </section>
+  </main>
+</div>
+<footer class="small muted">
+  <p>Hesap sizin tarayıcınızda yapılır; seçtikleriniz sunucuya gönderilmez. Sunucu yalnızca model dosyalarını, kart listesini ve fiyatları canlı okur.</p>
+</footer>
+<a id="bar" href="#verdict" hidden></a>
+<script>/* page.js */</script>
 </body>
 </html>

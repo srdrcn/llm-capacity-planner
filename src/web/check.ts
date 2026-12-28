@@ -14,8 +14,7 @@ import type { CardKernels, KvFormat } from '../kernels/tables';
 import { weightsPerGpu } from '../model/weights-exact';
 import type { Gpu } from '../planner/hardware';
 import { cardRoom } from '../planner/room';
-import { randomFrom } from '../sizing/load';
-import { simulate, type Request } from '../sizing/simulate';
+import { quantile, wordMs } from '../sizing/bench';
 import { parseCsv } from './csv';
 import { readModel, type ReadModel } from './model';
 
@@ -155,27 +154,13 @@ export const INFERENCEX: Site = {
 
 export const SITES: readonly Site[] = [INFERENCEX, SPHERON, FASTGPU];
 
-/** Middle value, or the one a share `q` stays under. */
-export function quantile(values: readonly number[], q: number): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] as number;
-}
-
-/** Requests worked out for a run: several for each client, no more than settle the middle value. */
-const REQUESTS = 600;
-
 /** Milliseconds a word takes by the calculation; undefined when the model does not fit that card. */
 export function computed(run: Run, m: ReadModel, kernels: readonly CardKernels[]): number | undefined {
   const k = measuredFor(run.gpu, kernels);
   const weights = weightsPerGpu(m.planner.tensors, m.planner.shape, { tp: run.cards });
   const r = k && cardRoom(m.planner, weights, run.gpu, { tp: run.cards, elem: run.kv === 'fp8' ? 1 : 2 });
   if (!k || !r?.room) return undefined;
-  const random = randomFrom(1);
-  const length = (tokens: number) => Math.max(2, Math.floor(tokens * (run.least + (1 - run.least) * random())));
-  const clients = Math.round(run.clients);
-  const requests: Request[] = Array.from({ length: Math.max(clients, Math.min(6 * clients, REQUESTS)) }, () => ({ prompt: length(run.prompt), cached: 0, answer: length(run.answer) }));
-  const s = simulate({ cost: stepCost(k, run.gpu, m.speed, run.cards, run.kv), room: r.room, stepTokens: r.limits.batchedTokens, requests: r.limits.maxSeqs }, requests, clients);
-  return quantile(requests.map((q, i) => ((s.done[i] as number) - (s.first[i] as number)) / (q.answer - 1) / 1000), 0.5);
+  return wordMs({ cost: stepCost(k, run.gpu, m.speed, run.cards, run.kv), room: r.room, stepTokens: r.limits.batchedTokens, requests: r.limits.maxSeqs }, run);
 }
 
 /** The misses of the time per word on one site's runs, as shares of the measured one. */

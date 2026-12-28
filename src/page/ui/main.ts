@@ -1,0 +1,447 @@
+/** The page: the choices on the left, the answer on the right. Everything after the model is read is worked out here. */
+import type { Load, Purpose } from '../../sizing/load';
+import type { Service } from '../../sizing/advice';
+import { addressOf, MOST_CARDS, MOST_PEOPLE, stateOf, within, type Mode, type OwnKey, type State } from '../state';
+import { headlineOf, nameOf, notesOf, num, percent, PROBLEM, PURPOSE, rough, SIZE, tilesOf, usd, VERDICT, WORDS, words } from '../text';
+import { trafficOf } from '../traffic';
+import { viewOf, type Shown } from '../view';
+import { Failure, find, memory, status, suggestions, type App, type Trouble } from './app';
+import { $, h, segments, show } from './dom';
+import { screenOf } from './screen';
+import { stageOf } from './stage';
+import { ownFrom, TABS, type Ready } from './tabs';
+
+let state = stateOf(location.hash);
+const app: App = { ...memory(() => state), state, change };
+let trouble: Trouble | undefined;
+let reading = '';
+
+// --- the choices ------------------------------------------------------------------------------------------------------
+/** A field that keeps what is typed in it: set from outside only while nobody is in it. */
+const put = (input: HTMLInputElement, value: string) => {
+  if (document.activeElement !== input) input.value = value;
+};
+
+function stepper(label: string): { box: HTMLElement; more: HTMLElement; set(n: number): void } {
+  let now = 1;
+  const to = (n: number | undefined) => {
+    if (n === undefined || !app.view?.shown) return;
+    const cards = Math.round(Math.min(MOST_CARDS, Math.max(1, n)));
+    if (cards !== now || state.cards === undefined) change({ card: app.view.shown.card.id, cards });
+  };
+  const input = h('input', { type: 'number', inputmode: 'numeric', min: 1, max: MOST_CARDS, 'aria-label': label, oninput: () => to(within(input.value, 1, MOST_CARDS)), onblur: () => (input.value = String(now)) });
+  const less = h('button', { type: 'button', 'aria-label': 'Bir kart azalt', onclick: () => to(now - 1) }, '−');
+  const more = h('button', { type: 'button', 'aria-label': 'Bir kart artır', onclick: () => to(now + 1) }, '+');
+  return {
+    box: h('span', { class: 'stepper' }, less, input, more),
+    more,
+    set(n) {
+      now = n;
+      less.disabled = n <= 1;
+      put(input, String(n));
+    },
+  };
+}
+
+const [count, ownCount] = [stepper('Kart sayısı'), stepper('Kaç kartınız var')];
+
+const SIZES = Object.keys(SIZE) as (keyof typeof SIZE)[];
+function modelRows(): void {
+  const s = app.suggestions;
+  const row = (id: string, title: string, text: string, paramsB?: number) =>
+    h('label', { class: 'row' }, h('input', { type: 'radio', name: 'model', value: id, checked: id === state.model, onchange: () => change({ model: id }) }), h('span', {}, h('span', { class: 'name' }, nameOf(id)), h('span', { class: 'size' }, paramsB ? `${rough(paramsB)} milyar` : ''), h('small', {}, `${title} · ${text}`)));
+  const first = s ? SIZES.flatMap((size) => (s.sizes[size][0] ? [{ size, ...s.sizes[size][0] }] : [])) : [];
+  const other = state.model && !first.some((m) => m.id === state.model) ? [row(state.model, 'Seçtiğiniz model', app.answer?.model.asked === state.model ? app.answer.model.source : 'okunuyor…', app.answer?.model.asked === state.model ? app.answer.model.paramsB : undefined)] : [];
+  const rows = [...other, ...first.map((m) => row(m.id, SIZE[m.size].title, SIZE[m.size].text, m.paramsB))];
+  const key = JSON.stringify([state.model, rows.length, first.map((m) => m.id), app.answer?.model.asked]);
+  if ($('models').dataset.key === key) return;
+  $('models').dataset.key = key;
+  const inside = $('models').contains(document.activeElement);
+  show($('models'), rows);
+  if (inside) $('models').querySelector<HTMLInputElement>('input:checked')?.focus();
+}
+
+/** The slider runs by powers of ten: 10 people and 10,000 are both easy to set. */
+const SLIDE = 1000;
+const TOP = Math.log10(20_000);
+const slid = (at: number): number => {
+  const people = 10 ** ((at / SLIDE) * TOP);
+  const by = people < 20 ? 1 : 10 ** Math.floor(Math.log10(people)) / (people < 100 ? 2 : 10);
+  return Math.round(people / by) * by;
+};
+
+function modeMore(): void {
+  const box = $('modeMore');
+  if (state.mode === 'advise') {
+    box.dataset.for = 'advise';
+    const best = app.view?.best;
+    show(box, best && h('p', { class: 'small muted' }, `Bu iş için önerimiz ${num(best.cards)} adet ${best.card.name}. Sayıyı ya da kartı sonuçta değiştirebilirsiniz.`));
+    return;
+  }
+  if (state.mode === 'budget') {
+    if (box.dataset.for !== 'budget') {
+      const input = h('input', { type: 'number', inputmode: 'numeric', min: 1, id: 'usd', oninput: () => {
+        const v = within(input.value, 1, 1e9);
+        if (v !== undefined) change({ usd: v, card: undefined, cards: undefined });
+      } });
+      input.value = String(state.usd);
+      show(box, h('label', { class: 'small', for: 'usd', id: 'usdLabel' }), input);
+    }
+    box.dataset.for = 'budget';
+    $('usdLabel').textContent = state.pay === 'buy' ? 'Kartlar için ayırdığınız para ($)' : 'Kartların kirası için aylık bütçe ($)';
+    return;
+  }
+  const cards = app.answer?.cards ?? [];
+  const key = `own ${cards.length}`;
+  if (box.dataset.for !== key) {
+    box.dataset.for = key;
+    const group = (label: string, segment: string) => h('optgroup', { label }, cards.filter((c) => c.segment === segment).map((c) => h('option', { value: c.id }, `${c.name} (${num(c.memoryGB)} GB)`)));
+    const select = h('select', { id: 'card', 'aria-label': 'Kartınız', onchange: () => change({ card: select.value }) }, group('Sunucu kartları', 'datacenter'), group('İş istasyonu kartları', 'workstation'), group('Oyuncu kartları', 'consumer'));
+    show(box, select, h('div', { style: 'display:flex;align-items:center;gap:12px' }, ownCount.box, h('span', { class: 'small muted' }, 'adet')));
+  }
+  if (app.view?.shown) $<HTMLSelectElement>('card').value = app.view.shown.card.id;
+}
+
+interface Field {
+  key: OwnKey;
+  label: string;
+  /** What the field shows over what is computed with. */
+  times?: number;
+  digits?: number;
+  hint(l: Load): string;
+}
+const FIELDS: Field[] = [
+  { key: 'perHour', label: 'Kişi başı istek (en yoğun saatte)', digits: 1, hint: (l) => `Hepsi birlikte: en yoğun anda dakikada ${rough((l.people * l.perHour * 1.15) / 60)}` },
+  { key: 'prompt', label: 'Bir istek kaç token? (önceki konuşma dahil)', hint: (l) => `Yaklaşık ${words(l.prompt)} kelime` },
+  { key: 'cached', label: 'Bunun sunucuda hazır olan payı (%)', times: 0.01, hint: () => 'Konuşmanın daha önce okunmuş kısmı' },
+  { key: 'answer', label: 'Bir cevap kaç token? (düşünme dahil)', hint: (l) => (l.thinking > 0 ? `Yaklaşık ${words(l.answer - l.thinking)} kelime cevap, ${words(l.thinking)} kelime düşünme` : `Yaklaşık ${words(l.answer)} kelime`) },
+  { key: 'longest', label: 'İzin verilen en uzun istek (token)', hint: (l) => `Yaklaşık ${rough((l.longest * WORDS) / 300)} sayfa` },
+  { key: 'tokS', label: 'Yoğun anda en düşük hız (kelime/sn)', times: 2, digits: 1, hint: () => 'İnsan saniyede 3–4 kelime okur; düşünen modellerde hızlı olması bekleyişi kısaltır' },
+];
+
+const fields = FIELDS.map((f) => {
+  const input = h('input', { type: 'number', inputmode: 'decimal', step: 'any', min: 0, oninput: () => {
+    const own = { ...state.own };
+    delete own[f.key];
+    change({ own: { ...own, ...ownFrom(f.key, input.value, f.times) } });
+  } });
+  const hint = h('small');
+  return { ...f, input, hint, text: f.hint };
+});
+const thinks = h('input', { type: 'checkbox', id: 'thinks', onchange: () => change({ thinks: thinks.checked }) });
+const reset = h('button', { type: 'button', class: 'link', onclick: () => change({ own: {}, thinks: undefined, pace: undefined }) }, 'Hepsini başa al');
+show(
+  $('assumptions'),
+  h('p', { class: 'small muted' }, 'Yayımlanmış kullanım verilerinden alınmış alışılmış değerler. Kendi sayılarınızı biliyorsanız yazın.'),
+  fields.map((f) => h('label', {}, h('span', {}, f.label), f.input, f.hint)),
+  h('label', { style: 'display:flex;gap:8px;align-items:center' }, thinks, h('span', { style: 'margin:0' }, 'Model cevaptan önce düşünsün')),
+  h('p', { id: 'paceNote', class: 'small', hidden: true }),
+  reset,
+);
+
+function assumptions(l: Load): void {
+  for (const f of fields) {
+    put(f.input, String(Number((l[f.key] / (f.times ?? 1)).toFixed(f.digits ?? 0))));
+    f.hint.textContent = f.text(l);
+  }
+  thinks.checked = l.thinking > 0;
+  $('paceNote').hidden = !state.pace;
+  $('paceNote').textContent = state.pace ? `Kendi ölçümünüz kullanılıyor: adımlar hesabın ${num(state.pace, 2)} katı sürüyor.` : '';
+  reset.hidden = Object.keys(state.own).length === 0 && state.thinks === undefined && !state.pace;
+}
+
+const slide = $<HTMLInputElement>('peopleSlide');
+const people = $<HTMLInputElement>('people');
+people.oninput = () => {
+  const v = within(people.value, 1, MOST_PEOPLE);
+  if (v !== undefined) change({ people: Math.round(v) });
+};
+people.onblur = () => (people.value = String(state.people));
+slide.oninput = () => change({ people: Math.max(1, slid(Number(slide.value))) });
+$('ask').onsubmit = (e) => e.preventDefault();
+
+const search = $<HTMLInputElement>('words');
+let typing = 0;
+let asked = 0;
+const pick = (id: string) => {
+  $('found').hidden = true;
+  search.value = '';
+  $('modelNote').textContent = '';
+  change({ model: id });
+};
+search.oninput = () => {
+  clearTimeout(typing);
+  const q = search.value.trim();
+  if (q.length < 2) return void ($('found').hidden = true);
+  typing = window.setTimeout(async () => {
+    const mine = ++asked;
+    $('modelNote').textContent = 'Aranıyor…';
+    const list = await find(q).catch(() => undefined);
+    if (mine !== asked) return;
+    const exact = /^[\w.-]+\/[\w.-]+$/.test(q) && !list?.some((m) => m.id === q) ? [{ id: q, paramsB: undefined }] : [];
+    const all = [...exact, ...(list ?? [])];
+    $('found').hidden = all.length === 0;
+    show($('found'), all.map((m) => h('li', {}, h('button', { type: 'button', onclick: () => pick(m.id) }, m.id, m.paramsB ? h('small', {}, `${rough(m.paramsB)} milyar`) : undefined))));
+    $('modelNote').textContent = all.length ? '' : list ? 'Bu adla bir model bulunamadı.' : 'Arama kaynağına şu an ulaşılamıyor.';
+  }, 350);
+};
+
+// --- the answer -------------------------------------------------------------------------------------------------------
+const pay = segments('pay', 'Satın al ya da kirala', [{ value: 'buy', title: 'Satın al' }, { value: 'rent', title: 'Kirala' }], state.pay, (value) => change({ pay: value }));
+const back = h('button', { type: 'button', class: 'link', onclick: () => change({ card: undefined, cards: undefined, ...(state.mode === 'own' ? { mode: 'advise' as const } : {}) }) }, 'Öneriye dön');
+const share = h('button', { type: 'button', class: 'link', onclick: () => void navigator.clipboard.writeText(location.href).then(() => {
+  share.textContent = 'Bağlantı kopyalandı';
+  setTimeout(() => (share.textContent = 'Bağlantıyı kopyala'), 2500);
+}) }, 'Bağlantıyı kopyala');
+show($('controls'), h('div', {}, h('span', {}, 'Kart sayısı'), count.box), h('div', {}, pay), h('div', {}, back, share));
+
+function headline(ready: Ready | undefined): void {
+  if (trouble) {
+    const p = PROBLEM[trouble];
+    return show($('headline'), h('span', { class: 'badge short' }, h('i', { 'aria-hidden': 'true' }, '!'), 'Olmadı'), h('h2', {}, p.title), h('p', {}, p.text), h('p', { style: 'margin-top:10px' }, h('button', { type: 'button', class: 'chip', onclick: () => void read() }, 'Yeniden dene')));
+  }
+  if (!app.view) return;
+  const x = headlineOf(state, app.view);
+  const v = x.verdict && VERDICT[x.verdict];
+  const say = [
+    h('div', {}, v && h('span', { class: `badge ${x.verdict}` }, h('i', { 'aria-hidden': 'true' }, v.icon), v.title), h('span', { class: 'small muted', style: 'margin-left:10px' }, `${nameOf(app.answer?.model.id ?? '')} · ${PURPOSE[state.purpose].title.toLocaleLowerCase('tr-TR')}`)),
+    h('h2', {}, x.title),
+    h('p', {}, x.text),
+    x.fix !== undefined && ready && h('p', { style: 'margin-top:12px' }, h('button', { type: 'button', class: 'main', onclick: () => {
+      change({ card: ready.view.shown.card.id, cards: x.fix as number });
+      count.more.focus();
+    } }, `${num(x.fix)} karta çıkar`)),
+  ];
+  // Told again only when it says something else.
+  const key = `${x.title}|${x.text}|${state.model}`;
+  if ($('headline').dataset.key === key) return;
+  $('headline').dataset.key = key;
+  show($('headline'), say);
+}
+
+// --- the moving picture ------------------------------------------------------------------------------------------------
+const counters = { writing: h('dd', {}, '0'), waiting: h('dd', {}, '0'), used: h('dd', {}, '%0') };
+show($('counters'), h('div', {}, h('dt', {}, 'Şu an yazılan cevap'), counters.writing), h('div', {}, h('dt', {}, 'Sırada bekleyen'), counters.waiting), h('div', {}, h('dt', {}, 'Dolu konuşma belleği'), counters.used));
+const stage = stageOf($<HTMLCanvasElement>('stage'), (c) => {
+  counters.writing.textContent = num(c.writing);
+  counters.waiting.textContent = num(c.waiting);
+  counters.used.textContent = percent(c.used);
+});
+const screen = screenOf($('screen'));
+let calm = false;
+const pause = $('pause');
+const pauseText = () => (pause.textContent = stage.moving() ? 'Durdur' : 'Oynat');
+pause.onclick = () => {
+  screen.pause(!stage.toggle());
+  pauseText();
+};
+pauseText();
+show($('screenPace'), segments('calm', 'Hangi an', [{ value: 'busy', title: 'En yoğun an' }, { value: 'calm', title: 'Çoğu zaman' }], 'busy', (v) => {
+  calm = v === 'calm';
+  shownScreen();
+}));
+
+let playing = '';
+let later = 0;
+function shownScreen(): void {
+  const shown = app.view?.shown;
+  const usual = shown?.service?.usual;
+  $('screenPace').hidden = !usual?.settles;
+  const l = app.view?.load as Load;
+  screen.play(usual?.settles ? { purpose: state.purpose, firstS: usual.firstS, thinking: l.thinking, tokS: calm ? usual.usualTokS : usual.tokS } : undefined, stage.moving());
+}
+function scene(ready: Ready | undefined): void {
+  const shown = ready?.view.shown;
+  const service = shown?.service;
+  $('scene').hidden = !service;
+  if (!ready || !shown || !service) {
+    playing = '';
+    return;
+  }
+  const l = ready.view.load;
+  const { fleet } = service;
+  const key = JSON.stringify([ready.answer.model.id, shown.card.id, fleet.way.tp, fleet.way.small, fleet.copies, l, state.pace]);
+  if (key === playing) return;
+  playing = key;
+  clearTimeout(later);
+  // While a slider moves the picture waits; a new one starts when it rests.
+  later = window.setTimeout(() => {
+    const narrow = $('stage').clientWidth < 600;
+    const t = trafficOf(service as Service, l, { copies: narrow ? 4 : 8, figures: narrow ? 26 : 56 });
+    const way = shown.card.ways.find((w) => w.tp === fleet.way.tp && w.small === fleet.way.small) as (typeof shown.card.ways)[number];
+    stage.play(t, { tp: way.tp, model: way.weights / shown.card.memory, work: way.kept / shown.card.memory });
+    $('sceneTitle').textContent = t.drowning ? 'En yoğun dakikalarda sıra böyle büyür' : 'En yoğun dakikalar böyle geçer';
+    const figure = t.each > 1.05 ? `Her figür yaklaşık ${rough(t.each)} kişi. ` : '';
+    const pace = t.speed > 1 ? `${num(t.speed)} kat hızlandırılmış` : 'gerçek hızında';
+    $('sceneNote').textContent = `Hesabın canlandırması, ${pace}: ${figure}Turuncu nokta bir istek; yer varsa karta gider, yoksa sırada bekler. Karttaki her kare yazılmakta olan bir cevaptır, doldukça cevap tamamlanır.${t.drowning ? ' İstekler bitirildiklerinden hızlı geldiği için sıra hiç erimiyor.' : ''}`;
+    $('stage').setAttribute('aria-label', `${num(l.people)} kişinin istekleri ${num(shown.cards)} adet ${shown.card.name} kartına geliyor; en yoğun anda aynı anda ${num(service.usual.most * fleet.copies)} cevap yazılıyor.`);
+    shownScreen();
+  }, 180);
+}
+
+// --- everything together ----------------------------------------------------------------------------------------------
+let tab = TABS[0] as (typeof TABS)[number];
+function tabs(): void {
+  show(
+    $('tabs'),
+    TABS.map((t) =>
+      h('button', { type: 'button', role: 'tab', id: `tab-${t.id}`, 'aria-selected': String(t === tab), tabindex: t === tab ? 0 : -1, 'aria-controls': 'panel', onclick: () => open(t), onkeydown: (e: KeyboardEvent) => {
+        const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (by) open(TABS[(TABS.indexOf(t) + by + TABS.length) % TABS.length] as typeof t, true);
+      } }, t.title),
+    ),
+  );
+}
+function open(t: typeof tab, focus = false): void {
+  tab = t;
+  tabs();
+  if (focus) $(`tab-${t.id}`).focus();
+  panel(ready());
+}
+function panel(r: Ready | undefined): void {
+  $('more').hidden = !r;
+  if (!r) return;
+  const p = $('panel');
+  if (p.dataset.tab !== tab.id) {
+    p.dataset.tab = tab.id;
+    delete p.dataset.built;
+    show(p);
+  }
+  p.setAttribute('aria-labelledby', `tab-${tab.id}`);
+  tab.draw(p, r);
+}
+
+const ready = (): Ready | undefined => (app.answer && app.view?.shown ? (app as Ready) : undefined);
+
+function bar(shown: Shown | undefined): void {
+  const el = $('bar');
+  el.hidden = !shown;
+  if (!shown) return;
+  const v = VERDICT[shown.service?.verdict ?? 'short'];
+  show(el, h('span', {}, `${num(shown.cards)} × ${shown.card.name}`), h('span', { class: `badge ${shown.service?.verdict ?? 'short'}` }, h('i', { 'aria-hidden': 'true' }, v.icon), v.title), h('span', {}, state.pay === 'buy' ? usd(shown.buyUsd) : shown.rentUsd === undefined ? '' : `${usd(shown.rentUsd)}/ay`));
+}
+
+function draw(): void {
+  modelRows();
+  put(people, String(state.people));
+  if (document.activeElement !== slide) slide.value = String(Math.round((Math.log10(state.people) / TOP) * SLIDE));
+  for (const [name, value] of [['mode', state.mode], ['purpose', state.purpose], ['pay', state.pay]] as const) {
+    const input = document.querySelector<HTMLInputElement>(`input[name=${name}][value=${value}]`);
+    if (input) input.checked = true;
+  }
+  if (!app.answer) {
+    modeMore();
+    return headline(undefined);
+  }
+  app.view = viewOf(state, app.answer, app.rate(app.answer));
+  const { shown } = app.view;
+  if (shown) for (const s of [count, ownCount]) s.set(shown.cards);
+  modeMore();
+  assumptions(app.view.load);
+  headline(ready());
+  $('controls').hidden = !shown;
+  back.hidden = !shown || (state.cards === undefined && state.card === undefined && state.mode !== 'own');
+  show($('tiles'), shown?.service && tilesOf(state, app.view, shown as Shown & { service: Service }).map((t) => h('div', { class: 'tile' }, h('span', {}, t.label), h('b', {}, t.value), h('p', {}, t.text))));
+  show($('notes'), shown && notesOf(app.answer, app.view, shown).map((t) => h('li', {}, t)));
+  scene(ready());
+  panel(ready());
+  bar(shown);
+}
+
+let due = 0;
+/** At most once for each picture of the screen, however fast a slider moves. */
+function schedule(): void {
+  cancelAnimationFrame(due);
+  due = requestAnimationFrame(() => setTimeout(draw));
+}
+
+function change(patch: Partial<State>): void {
+  const next: State = { ...state, ...patch };
+  // A choice that is taken back is as if it had never been made.
+  for (const k of Object.keys(next) as (keyof State)[]) if (next[k] === undefined) delete next[k];
+  const other = next.model !== state.model;
+  if (patch.mode && patch.mode !== state.mode) {
+    delete next.cards;
+    if (patch.mode !== 'own' && !patch.card) delete next.card;
+  }
+  // Another card, or another model, begins with what is enough of it.
+  if ((other || (patch.card && patch.card !== app.view?.shown?.card.id)) && patch.cards === undefined && next.mode !== 'own') delete next.cards;
+  // A measurement belongs to the model and the card it was made on.
+  if (other || (patch.card && patch.card !== app.view?.shown?.card.id)) if (patch.pace === undefined) delete next.pace;
+  state = next;
+  app.state = next;
+  history.replaceState(null, '', `#${addressOf(state)}`);
+  if (other) void read();
+  else schedule();
+}
+
+/** Reads the model chosen; the answer of the one before stays, dimmed, until then. */
+async function read(): Promise<void> {
+  const id = state.model;
+  if (!id) return;
+  reading = id;
+  trouble = undefined;
+  $('verdict').classList.add('waiting');
+  delete $('headline').dataset.key;
+  show($('headline'), h('p', { class: 'muted' }, `${nameOf(id)} okunuyor… Dosyalarının başlıkları canlı okunduğu için ilk seferinde birkaç saniye sürer.`));
+  schedule();
+  try {
+    const a = await app.model(id);
+    if (reading !== id) return;
+    app.answer = a;
+  } catch (e) {
+    if (reading !== id) return;
+    trouble = e instanceof Failure ? e.problem : 'server';
+    delete app.answer;
+    delete app.view;
+    for (const x of ['controls', 'scene', 'more', 'bar']) $(x).hidden = true;
+    for (const x of ['tiles', 'notes']) show($(x));
+  }
+  $('verdict').classList.remove('waiting');
+  schedule();
+}
+
+show($('purpose'), segments<Purpose>('purpose', 'Ne için kullanılacak', (Object.keys(PURPOSE) as Purpose[]).map((value) => ({ value, title: PURPOSE[value].title })), state.purpose, (value) => change({ purpose: value, own: {} })), h('p', { class: 'small muted', id: 'purposeText' }));
+show($('mode'), segments<Mode>('mode', 'Kart seçimi', [{ value: 'advise', title: 'Siz önerin' }, { value: 'own', title: 'Kartım var' }, { value: 'budget', title: 'Bütçem var' }], state.mode, (value) => change({ mode: value })));
+tabs();
+addEventListener('hashchange', () => {
+  const next = stateOf(location.hash);
+  if (addressOf(next) === addressOf(state)) return;
+  const other = next.model !== state.model;
+  state = next;
+  app.state = next;
+  if (other) void read();
+  else schedule();
+});
+let width = innerWidth;
+addEventListener('resize', () => {
+  if (innerWidth === width) return;
+  width = innerWidth;
+  schedule();
+});
+
+schedule();
+if (state.model) void read();
+suggestions().then(
+  (s) => {
+    app.suggestions = s;
+    $('modelNote').textContent = '';
+    const first = s.sizes.medium[0] ?? s.sizes.small[0] ?? s.sizes.large[0];
+    if (!state.model && first) change({ model: first.id });
+    else schedule();
+  },
+  (e: unknown) => {
+    $('modelNote').textContent = 'Model listesine şu an ulaşılamıyor. Modelin tam adını biliyorsanız yukarıya yazın (yayıncı/model).';
+    if (!state.model) {
+      trouble = e instanceof Failure ? e.problem : 'server';
+      schedule();
+    }
+  },
+);
+status().then(
+  (s) => {
+    app.status = s;
+    schedule();
+  },
+  () => {},
+);
