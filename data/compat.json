@@ -2419,11 +2419,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/dsv4/v41_indexer/__init__.py",
           "lines": [
-            117,
-            118
+            165,
+            166
           ],
           "anchor": "the candidate indexer needs DeepGEMM's paged sparse MQA logits"
         },
@@ -2631,33 +2631,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/qwen4_exp.py",
           "lines": [
-            42,
-            47
+            64,
+            69
           ],
           "anchor": "overrides[\"ple_offload_embedding\"] = ("
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen4_exp.py",
           "lines": [
-            516,
-            540
+            730,
+            754
           ],
           "anchor": "ngram_embedding = Qwen4ExpPinnedHostEmbedding("
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/fields/exec_.py",
           "lines": [
-            942,
-            949
+            1304,
+            1311
           ],
           "anchor": "help=\"Offload Qwen4 PLE n-gram embedding weights to CPU pinned \""
         }
@@ -2686,33 +2686,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/qwen4_exp.py",
           "lines": [
-            42,
-            47
+            64,
+            69
           ],
           "anchor": "overrides[\"ple_offload_embedding\"] = ("
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen4_exp.py",
           "lines": [
-            516,
-            540
+            730,
+            754
           ],
           "anchor": "ngram_embedding = Qwen4ExpPinnedHostEmbedding("
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/fields/exec_.py",
           "lines": [
-            942,
-            949
+            1304,
+            1311
           ],
           "anchor": "help=\"Offload Qwen4 PLE n-gram embedding weights to CPU pinned \""
         },
@@ -6964,11 +6964,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/unquant.py",
           "lines": [
-            432,
-            433
+            1048,
+            1049
           ],
           "anchor": "class UnquantizedLinearMethod(LinearMethodBase):"
         }
@@ -6993,22 +6993,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/unquant.py",
           "lines": [
-            978,
-            1003
+            1834,
+            1859
           ],
           "anchor": "backend = MoeRunnerBackend.TRITON"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/qwen3_moe.py",
           "lines": [
-            78,
-            90
+            91,
+            103
           ],
           "anchor": "overrides[\"moe_runner_backend\"] = \"flashinfer_trtllm\""
         }
@@ -7029,33 +7029,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp8.py",
           "lines": [
-            501,
-            507
+            583,
+            589
           ],
           "anchor": "self.use_marlin = force_marlin or auto_enable"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp8_utils.py",
           "lines": [
-            2336,
-            2340
+            3712,
+            3716
           ],
           "anchor": "return 80 <= sm < 89"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp8.py",
           "lines": [
-            318,
-            328
+            346,
+            356
           ],
           "anchor": "return 100 if self.use_mxfp8 else 80"
         }
@@ -7146,11 +7146,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp8_utils.py",
           "lines": [
-            961,
-            967
+            1560,
+            1566
           ],
           "anchor": "backend = \"cutlass\""
         },
@@ -7249,11 +7249,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/qwen3_moe.py",
           "lines": [
-            78,
-            90
+            91,
+            103
           ],
           "anchor": "overrides[\"moe_runner_backend\"] = \"flashinfer_trtllm\""
         }
@@ -7285,11 +7285,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/compressed_tensors/schemes/compressed_tensors_w8a8_fp8.py",
           "lines": [
-            57,
-            60
+            58,
+            61
           ],
           "anchor": "return 89"
         }
@@ -7323,11 +7323,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/compressed_tensors/schemes/compressed_tensors_w8a8_fp8.py",
           "lines": [
-            57,
-            60
+            58,
+            61
           ],
           "anchor": "return 89"
         }
@@ -7348,22 +7348,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/compressed_tensors/compressed_tensors.py",
           "lines": [
-            888,
-            890
+            1194,
+            1196
           ],
           "anchor": "return CompressedTensorsW8A8Fp8MoE(weight_quant, input_quant)"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/compressed_tensors/schemes/compressed_tensors_w8a8_fp8_moe.py",
           "lines": [
-            80,
-            83
+            96,
+            99
           ],
           "anchor": "return 80"
         },
@@ -7398,11 +7398,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/compressed_tensors/compressed_tensors.py",
           "lines": [
-            888,
-            890
+            1194,
+            1196
           ],
           "anchor": "return CompressedTensorsW8A8Fp8MoE(weight_quant, input_quant)"
         },
@@ -7434,22 +7434,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/modelopt_quant.py",
           "lines": [
-            452,
-            454
+            493,
+            495
           ],
           "anchor": "return 89  # Minimum hardware capability (e.g., Hopper GPUs)."
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_loader/loader.py",
           "lines": [
-            249,
-            260
+            273,
+            284
           ],
           "anchor": "if capability < quant_config.get_min_capability():"
         },
@@ -7483,22 +7483,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/modelopt_quant.py",
           "lines": [
-            452,
-            454
+            493,
+            495
           ],
           "anchor": "return 89  # Minimum hardware capability (e.g., Hopper GPUs)."
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/modelopt_quant.py",
           "lines": [
-            548,
-            549
+            590,
+            591
           ],
           "anchor": "self.use_sm120_fp8 = cuda_capability is not None and cuda_capability[0] == 12"
         }
@@ -7519,22 +7519,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/modelopt_quant.py",
           "lines": [
-            452,
-            454
+            493,
+            495
           ],
           "anchor": "return 89  # Minimum hardware capability (e.g., Hopper GPUs)."
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_loader/loader.py",
           "lines": [
-            249,
-            260
+            273,
+            284
           ],
           "anchor": "if capability < quant_config.get_min_capability():"
         },
@@ -7563,18 +7563,18 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/modelopt_quant.py",
           "lines": [
-            1334,
-            1346
+            1525,
+            1537
           ],
           "anchor": "self.runner = MoeRunner(MoeRunnerBackend.TRITON, moe_runner_config)"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/llama4.py",
           "lines": [
             38,
@@ -7601,22 +7601,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp8.py",
           "lines": [
-            318,
-            328
+            346,
+            356
           ],
           "anchor": "return 100 if self.use_mxfp8 else 80"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_loader/loader.py",
           "lines": [
-            249,
-            260
+            273,
+            284
           ],
           "anchor": "if capability < quant_config.get_min_capability():"
         }
@@ -7639,22 +7639,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp8.py",
           "lines": [
-            318,
-            328
+            346,
+            356
           ],
           "anchor": "return 100 if self.use_mxfp8 else 80"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_loader/loader.py",
           "lines": [
-            249,
-            260
+            273,
+            284
           ],
           "anchor": "if capability < quant_config.get_min_capability():"
         }
@@ -7674,22 +7674,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp8_utils.py",
           "lines": [
-            704,
-            723
+            1066,
+            1085
           ],
           "anchor": "No MXFP8 dense GEMM kernel is available on this device."
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/deepseek_v4.py",
           "lines": [
-            26,
-            41
+            36,
+            51
           ],
           "anchor": "overrides[\"fp8_gemm_runner_backend\"] = \"flashinfer_cutedsl\""
         }
@@ -7709,11 +7709,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp8_utils.py",
           "lines": [
-            704,
-            723
+            1066,
+            1085
           ],
           "anchor": "No MXFP8 dense GEMM kernel is available on this device."
         }
@@ -7733,11 +7733,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            1415,
-            1436
+            1944,
+            1965
           ],
           "anchor": "mxfp8_default = \"triton\" if is_gfx95_mxfp8 else \"flashinfer_trtllm\""
         },
@@ -7768,33 +7768,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            1415,
-            1436
+            1944,
+            1965
           ],
           "anchor": "mxfp8_default = \"triton\" if is_gfx95_mxfp8 else \"flashinfer_trtllm\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            1444,
-            1453
+            1973,
+            1982
           ],
           "anchor": "\"modelopt_fp4 (trtllm-gen MoE kernels are SM100-only)\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/minimax_m3.py",
           "lines": [
-            24,
-            32
+            51,
+            59
           ],
           "anchor": "overrides[\"quantization\"] = quant_method"
         }
@@ -7817,7 +7817,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp4_utils.py",
           "lines": [
             145,
@@ -7828,11 +7828,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/modelopt_quant.py",
           "lines": [
-            1891,
-            1907
+            2130,
+            2146
           ],
           "anchor": "Use --fp4-gemm-backend marlin on SM80-SM90."
         },
@@ -7850,11 +7850,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/compressed_tensors/schemes/compressed_tensors_w4a4_nvfp4.py",
           "lines": [
-            36,
-            38
+            38,
+            40
           ],
           "anchor": "return 100"
         }
@@ -7874,7 +7874,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp4_utils.py",
           "lines": [
             145,
@@ -7898,7 +7898,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp4_utils.py",
           "lines": [
             145,
@@ -7909,11 +7909,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/modelopt_quant.py",
           "lines": [
-            1891,
-            1907
+            2130,
+            2146
           ],
           "anchor": "Use --fp4-gemm-backend marlin on SM80-SM90."
         }
@@ -7936,22 +7936,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/modelopt_quant.py",
           "lines": [
-            2341,
-            2354
+            2643,
+            2656
           ],
           "anchor": "use_marlin_fallback = (8, 0) <= capability < (10, 0)"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/modelopt_quant.py",
           "lines": [
-            3019,
-            3025
+            3059,
+            3065
           ],
           "anchor": "moe_runner_backend = MoeRunnerBackend.MARLIN"
         },
@@ -7982,11 +7982,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/modelopt_quant.py",
           "lines": [
-            3019,
-            3025
+            3059,
+            3065
           ],
           "anchor": "moe_runner_backend = MoeRunnerBackend.MARLIN"
         }
@@ -8006,11 +8006,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            1444,
-            1453
+            1973,
+            1982
           ],
           "anchor": "\"modelopt_fp4 (trtllm-gen MoE kernels are SM100-only)\""
         },
@@ -8074,11 +8074,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/mxfp4.py",
           "lines": [
-            342,
-            367
+            395,
+            420
           ],
           "anchor": "return Mxfp4MoEMethod(prefix=prefix)"
         }
@@ -8098,7 +8098,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/gpt_oss.py",
           "lines": [
             64,
@@ -8109,11 +8109,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/mxfp4.py",
           "lines": [
-            406,
-            428
+            484,
+            506
           ],
           "anchor": "self._fi_kernel = \"cutlass_sm120\""
         }
@@ -8133,7 +8133,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/gpt_oss.py",
           "lines": [
             64,
@@ -8144,11 +8144,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/mxfp4.py",
           "lines": [
-            406,
-            428
+            484,
+            506
           ],
           "anchor": "self._fi_kernel = \"cutlass_sm120\""
         }
@@ -8268,11 +8268,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/mxfp4.py",
           "lines": [
-            406,
-            428
+            484,
+            506
           ],
           "anchor": "self._fi_kernel = \"cutlass_sm120\""
         }
@@ -8297,33 +8297,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/compressed_tensors/schemes/compressed_tensors_wNa16.py",
           "lines": [
-            93,
-            96
+            141,
+            144
           ],
           "anchor": "return 80"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/awq/awq.py",
           "lines": [
-            307,
-            308
+            423,
+            424
           ],
           "anchor": "return 80"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/awq/awq.py",
           "lines": [
-            333,
-            347
+            453,
+            467
           ],
           "anchor": "if can_convert and user_quant == \"awq\":"
         }
@@ -8348,22 +8348,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/compressed_tensors/compressed_tensors.py",
           "lines": [
-            850,
-            877
+            1142,
+            1169
           ],
           "anchor": "return CompressedTensorsWNA16MoE(self, weight_quant=weight_quant)"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/compressed_tensors/schemes/compressed_tensors_wNa16_moe.py",
           "lines": [
-            96,
-            98
+            106,
+            108
           ],
           "anchor": "return 80"
         }
@@ -8388,22 +8388,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/gptq/gptq.py",
           "lines": [
-            386,
-            387
+            594,
+            595
           ],
           "anchor": "return 80"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/gptq/gptq.py",
           "lines": [
-            414,
-            431
+            626,
+            643
           ],
           "anchor": "if not is_marlin_format and can_convert and user_quant == \"gptq\":"
         }
@@ -8428,11 +8428,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/gptq/gptq.py",
           "lines": [
-            386,
-            387
+            594,
+            595
           ],
           "anchor": "return 80"
         },
@@ -8461,11 +8461,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            272,
-            303
+            435,
+            466
           ],
           "anchor": "if get_platform().has_flashinfer and not model_config.has_attention_sinks:"
         },
@@ -8496,11 +8496,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            272,
-            303
+            435,
+            466
           ],
           "anchor": "if get_platform().has_flashinfer and not model_config.has_attention_sinks:"
         },
@@ -8531,11 +8531,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            272,
-            303
+            435,
+            466
           ],
           "anchor": "if get_platform().has_flashinfer and not model_config.has_attention_sinks:"
         },
@@ -8581,7 +8581,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/kernels/ops/attention/extend_attention.py",
           "lines": [
             101,
@@ -8634,22 +8634,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            272,
-            303
+            435,
+            466
           ],
           "anchor": "if get_platform().has_flashinfer and not model_config.has_attention_sinks:"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_executor/model_runner_components/load_model_utils.py",
           "lines": [
-            139,
-            152
+            221,
+            234
           ],
           "anchor": "def resolve_sliding_window_size(model, model_config: ModelConfig) -> int | None:"
         }
@@ -8716,7 +8716,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/gpt_oss.py",
           "lines": [
             29,
@@ -8749,22 +8749,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/gpt_oss.py",
           "lines": [
-            29,
-            44
+            25,
+            40
           ],
           "anchor": "overrides[\"attention_backend\"] = \"trtllm_mha\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            272,
-            303
+            435,
+            466
           ],
           "anchor": "if get_platform().has_flashinfer and not model_config.has_attention_sinks:"
         }
@@ -8784,11 +8784,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/gpt_oss.py",
           "lines": [
-            29,
-            44
+            25,
+            40
           ],
           "anchor": "overrides[\"attention_backend\"] = \"trtllm_mha\""
         }
@@ -8808,11 +8808,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/gpt_oss.py",
           "lines": [
-            29,
-            44
+            25,
+            40
           ],
           "anchor": "overrides[\"attention_backend\"] = \"trtllm_mha\""
         }
@@ -8832,7 +8832,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/llama4.py",
           "lines": [
             23,
@@ -8875,7 +8875,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/llama4.py",
           "lines": [
             23,
@@ -8886,11 +8886,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_executor/model_runner_components/load_model_utils.py",
           "lines": [
-            147,
-            151
+            229,
+            233
           ],
           "anchor": "sliding_window_size = model_config.attention_chunk_size"
         }
@@ -8910,11 +8910,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            304,
-            320
+            477,
+            493
           ],
           "anchor": "elif get_platform().is_sm100:"
         },
@@ -8945,11 +8945,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            304,
-            320
+            477,
+            493
           ],
           "anchor": "elif get_platform().is_sm100:"
         }
@@ -8972,22 +8972,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            304,
-            320
+            477,
+            493
           ],
           "anchor": "elif get_platform().is_sm100:"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            1137,
-            1144
+            1573,
+            1580
           ],
           "anchor": "TRTLLM MLA backend is only supported on Blackwell GPUs (SM100/SM12x). Please use a different backend."
         }
@@ -9009,11 +9009,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            675,
-            687
+            843,
+            855
           ],
           "anchor": "default = \"trtllm\" if major >= 10 else \"flashmla_kv\""
         },
@@ -9056,11 +9056,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            675,
-            687
+            843,
+            855
           ],
           "anchor": "default = \"trtllm\" if major >= 10 else \"flashmla_kv\""
         },
@@ -9091,11 +9091,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            675,
-            687
+            843,
+            855
           ],
           "anchor": "default = \"trtllm\" if major >= 10 else \"flashmla_kv\""
         },
@@ -9126,11 +9126,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            675,
-            687
+            843,
+            855
           ],
           "anchor": "default = \"trtllm\" if major >= 10 else \"flashmla_kv\""
         },
@@ -9148,11 +9148,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            608,
-            646
+            762,
+            800
           ],
           "anchor": "backend = \"flashinfer_sparse_mla\""
         },
@@ -9216,11 +9216,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            608,
-            646
+            762,
+            800
           ],
           "anchor": "backend = \"flashinfer_sparse_mla\""
         },
@@ -9259,11 +9259,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/mxfp4_marlin_moe.py",
           "lines": [
-            145,
-            146
+            176,
+            177
           ],
           "anchor": "raise RuntimeError(\"MXFP4 Marlin requires SM90 or SM120.\")"
         },
@@ -9312,22 +9312,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/deepseek_v4.py",
           "lines": [
-            66,
-            88
+            79,
+            101
           ],
           "anchor": "overrides[\"moe_runner_backend\"] = \"flashinfer_mxfp4\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/dsv4/v41_indexer/__init__.py",
           "lines": [
-            109,
-            120
+            157,
+            168
           ],
           "anchor": "\"the candidate indexer needs DeepGEMM's paged sparse MQA logits \""
         },
@@ -9358,22 +9358,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/deepseek_v4.py",
           "lines": [
-            66,
-            88
+            79,
+            101
           ],
           "anchor": "overrides[\"moe_runner_backend\"] = \"flashinfer_mxfp4\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/dsv4/v41_indexer/__init__.py",
           "lines": [
-            109,
-            120
+            157,
+            168
           ],
           "anchor": "\"the candidate indexer needs DeepGEMM's paged sparse MQA logits \""
         },
@@ -9429,33 +9429,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/deepseek_v4.py",
           "lines": [
-            66,
-            88
+            79,
+            101
           ],
           "anchor": "overrides[\"moe_runner_backend\"] = \"flashinfer_mxfp4\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/configs/deepseek_v4.py",
           "lines": [
-            109,
-            109
+            117,
+            117
           ],
           "anchor": "candidate_topk_blocks: int = 0"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/dsv4/v41_indexer/__init__.py",
           "lines": [
-            109,
-            120
+            157,
+            168
           ],
           "anchor": "\"the candidate indexer needs DeepGEMM's paged sparse MQA logits \""
         },
@@ -9484,11 +9484,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/dsv4/v41_indexer/__init__.py",
           "lines": [
-            109,
-            120
+            157,
+            168
           ],
           "anchor": "\"the candidate indexer needs DeepGEMM's paged sparse MQA logits \""
         },
@@ -9552,11 +9552,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/attention_registry.py",
           "lines": [
-            432,
-            447
+            569,
+            584
           ],
           "anchor": "allowed = {\"triton\", \"trtllm_mha\", \"flashinfer\"}"
         }
@@ -9603,11 +9603,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/linear/kda_backend.py",
           "lines": [
-            59,
-            99
+            201,
+            241
           ],
           "anchor": "KDA supports 'triton', 'helion', 'cutedsl', or 'flashinfer'."
         }
@@ -9632,18 +9632,18 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/attention_registry.py",
           "lines": [
-            466,
-            506
+            610,
+            650
           ],
           "anchor": "linear_attn_backend = Mamba2AttnBackend(runner)"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/mamba_hook.py",
           "lines": [
             43,
@@ -9679,11 +9679,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/attention_registry.py",
           "lines": [
-            457,
-            465
+            596,
+            604
           ],
           "anchor": "full_attn_backend = QwenSparseAttnBackend(runner)"
         },
@@ -9822,11 +9822,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/minimax_m3.py",
           "lines": [
-            88,
-            102
+            217,
+            231
           ],
           "anchor": "\"(MSA is SM100-only; sparse attention runs on the Triton path).\""
         }
@@ -9860,11 +9860,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            272,
-            303
+            435,
+            466
           ],
           "anchor": "if get_platform().has_flashinfer and not model_config.has_attention_sinks:"
         }
@@ -9897,11 +9897,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            304,
-            320
+            477,
+            493
           ],
           "anchor": "elif get_platform().is_sm100:"
         },
@@ -9933,22 +9933,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            272,
-            303
+            435,
+            466
           ],
           "anchor": "if get_platform().has_flashinfer and not model_config.has_attention_sinks:"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            1207,
-            1213
+            1630,
+            1636
           ],
           "anchor": "\"Setting attention backend to triton.\""
         }
@@ -9968,11 +9968,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            1207,
-            1213
+            1630,
+            1636
           ],
           "anchor": "if view.attention_backend == \"fa3\" and view.kv_cache_dtype == \"fp8_e5m2\":"
         }
@@ -9992,11 +9992,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            272,
-            303
+            435,
+            466
           ],
           "anchor": "if get_platform().has_flashinfer and not model_config.has_attention_sinks:"
         },
@@ -10028,11 +10028,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            304,
-            320
+            477,
+            493
           ],
           "anchor": "elif get_platform().is_sm100:"
         },
@@ -10059,11 +10059,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            304,
-            320
+            477,
+            493
           ],
           "anchor": "elif get_platform().is_sm100:"
         }
@@ -10084,22 +10084,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            304,
-            320
+            477,
+            493
           ],
           "anchor": "elif get_platform().is_sm100:"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            1137,
-            1148
+            1573,
+            1584
           ],
           "anchor": "TensorRT-LLM MLA backend only supports kv-cache-dtype of fp8_e4m3, bf16, or auto."
         },
@@ -10156,22 +10156,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/engram.py",
           "lines": [
-            592,
-            594
+            866,
+            868
           ],
           "anchor": "err = torch.cuda.cudart().cudaHostRegister(self.bytes.data_ptr(), nbytes, 0)"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/engram.py",
           "lines": [
-            596,
-            611
+            871,
+            886
           ],
           "anchor": "fd = os.memfd_create(name, 0)"
         }
@@ -10197,11 +10197,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/dsv4/v41_indexer/__init__.py",
           "lines": [
-            109,
-            120
+            157,
+            168
           ],
           "anchor": "\"the candidate indexer needs DeepGEMM's paged sparse MQA logits \""
         },
@@ -10242,22 +10242,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/engram.py",
           "lines": [
-            592,
-            594
+            866,
+            868
           ],
           "anchor": "err = torch.cuda.cudart().cudaHostRegister(self.bytes.data_ptr(), nbytes, 0)"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/engram.py",
           "lines": [
-            596,
-            611
+            871,
+            886
           ],
           "anchor": "fd = os.memfd_create(name, 0)"
         },
@@ -11008,11 +11008,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/deepseek_v4.py",
           "lines": [
-            24,
-            24
+            34,
+            34
           ],
           "anchor": "{\"attention_backend\": \"dsv4\"}"
         },
@@ -11030,11 +11030,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/deepseek_v4_backend.py",
           "lines": [
-            3444,
-            3459
+            4710,
+            4725
           ],
           "anchor": "flash_mla_with_kvcache_sm120,"
         },
@@ -11064,11 +11064,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/deepseek_v4.py",
           "lines": [
-            24,
-            24
+            34,
+            34
           ],
           "anchor": "{\"attention_backend\": \"dsv4\"}"
         },
@@ -11086,33 +11086,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/deepseek_v4.py",
           "lines": [
-            74,
-            87
+            87,
+            100
           ],
           "anchor": "overrides[\"moe_runner_backend\"] = \"flashinfer_mxfp4\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp8.py",
           "lines": [
-            434,
-            462
+            500,
+            528
           ],
           "anchor": "if get_platform().is_sm90 or get_platform().is_sm120:"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            858,
-            867
+            1143,
+            1152
           ],
           "anchor": "kv_cache_dtype = \"fp8_e4m3\""
         }
@@ -11135,11 +11135,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/deepseek_v4_backend.py",
           "lines": [
-            3444,
-            3459
+            4710,
+            4725
           ],
           "anchor": "flash_mla_with_kvcache_sm120,"
         },
@@ -11157,22 +11157,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/deepseek_v4.py",
           "lines": [
-            74,
-            87
+            87,
+            100
           ],
           "anchor": "overrides[\"moe_runner_backend\"] = \"flashinfer_mxfp4\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp8.py",
           "lines": [
-            434,
-            462
+            500,
+            528
           ],
           "anchor": "if get_platform().is_sm90 or get_platform().is_sm120:"
         },
@@ -11203,11 +11203,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            858,
-            867
+            1143,
+            1152
           ],
           "anchor": "kv_cache_dtype = \"fp8_e4m3\""
         }
@@ -11232,11 +11232,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            858,
-            867
+            1143,
+            1152
           ],
           "anchor": "kv_cache_dtype = \"fp8_e4m3\""
         },
@@ -11278,22 +11278,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/deepseek_v4.py",
           "lines": [
-            74,
-            87
+            87,
+            100
           ],
           "anchor": "overrides[\"moe_runner_backend\"] = \"flashinfer_mxfp4\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp8.py",
           "lines": [
-            434,
-            462
+            500,
+            528
           ],
           "anchor": "if get_platform().is_sm90 or get_platform().is_sm120:"
         }
@@ -11318,33 +11318,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/deepseek_v4.py",
           "lines": [
-            18,
-            19
+            28,
+            29
           ],
           "anchor": "@_register_for(\"DeepseekV4ForCausalLM\")"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/deepseek_v4.py",
           "lines": [
-            28,
-            30
+            38,
+            40
           ],
           "anchor": "getattr(hf_config, \"model_type\", None) == \"deepseek_v41\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/deepseek_v4.py",
           "lines": [
-            74,
-            87
+            87,
+            100
           ],
           "anchor": "overrides[\"moe_runner_backend\"] = \"flashinfer_mxfp4\""
         }
@@ -11654,22 +11654,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp8.py",
           "lines": [
-            434,
-            462
+            500,
+            528
           ],
           "anchor": "if get_platform().is_sm90 or get_platform().is_sm120:"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            288,
-            303
+            451,
+            466
           ],
           "anchor": "# FlashInfer does not support attention sinks."
         },
@@ -11699,33 +11699,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/mimo_v2.py",
           "lines": [
-            26,
-            33
+            38,
+            45
           ],
           "anchor": "overrides[\"moe_runner_backend\"] = \"flashinfer_trtllm\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp8.py",
           "lines": [
-            434,
-            462
+            500,
+            528
           ],
           "anchor": "if get_platform().is_sm90 or get_platform().is_sm120:"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            288,
-            303
+            451,
+            466
           ],
           "anchor": "# FlashInfer does not support attention sinks."
         },
@@ -11764,33 +11764,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp8.py",
           "lines": [
-            434,
-            462
+            500,
+            528
           ],
           "anchor": "if get_platform().is_sm90 or get_platform().is_sm120:"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/mimo_v2.py",
           "lines": [
-            26,
-            33
+            38,
+            45
           ],
           "anchor": "overrides[\"moe_runner_backend\"] = \"flashinfer_trtllm\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            288,
-            303
+            451,
+            466
           ],
           "anchor": "# FlashInfer does not support attention sinks."
         },
@@ -11867,22 +11867,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/hunyuan_v3.py",
           "lines": [
-            280,
-            280
+            283,
+            283
           ],
           "anchor": "self.attn = RadixAttention("
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/hunyuan_v3.py",
           "lines": [
-            309,
-            313
+            312,
+            316
           ],
           "anchor": "isinstance(backend, HPCOpsAttnBackend)"
         }
@@ -11962,33 +11962,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            315,
-            321
+            384,
+            390
           ],
           "anchor": "overrides[\"attention_backend\"] = \"fa3\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/step3p5.py",
           "lines": [
-            413,
-            413
+            357,
+            357
           ],
           "anchor": "self.attn = RadixAttention("
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_override_base.py",
           "lines": [
-            288,
-            303
+            451,
+            466
           ],
           "anchor": "# FlashInfer does not support attention sinks."
         }
@@ -12012,18 +12012,18 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            315,
-            318
+            384,
+            387
           ],
           "anchor": "overrides[\"attention_backend\"] = \"fa4\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/kernels/ops/attention/fa4_sm120/dispatch.py",
           "lines": [
             12,
@@ -12859,11 +12859,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            682,
-            687
+            850,
+            855
           ],
           "anchor": "declared[\"dsa_decode_backend\"] = \"trtllm\" if major >= 10 else \"fa3\""
         },
@@ -12922,11 +12922,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            682,
-            687
+            850,
+            855
           ],
           "anchor": "declared[\"dsa_decode_backend\"] = \"trtllm\" if major >= 10 else \"fa3\""
         },
@@ -12955,11 +12955,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            534,
-            540
+            675,
+            681
           ],
           "anchor": "DSA backend is only supported on "
         }
@@ -12982,22 +12982,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            682,
-            687
+            850,
+            855
           ],
           "anchor": "declared[\"dsa_prefill_backend\"] = \"flashmla_sparse\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            675,
-            680
+            843,
+            848
           ],
           "anchor": "default = \"trtllm\" if major >= 10 else \"flashmla_kv\""
         }
@@ -13031,11 +13031,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            675,
-            680
+            843,
+            848
           ],
           "anchor": "default = \"trtllm\" if major >= 10 else \"flashmla_kv\""
         }
@@ -13058,33 +13058,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            608,
-            613
+            766,
+            771
           ],
           "anchor": "model_arch == \"GlmMoeDsaForCausalLM\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            636,
-            640
+            790,
+            794
           ],
           "anchor": "backend = \"flashinfer_sparse_mla\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/kernels/ops/attention/flash_mla_sm120.py",
           "lines": [
-            702,
-            709
+            707,
+            714
           ],
           "anchor": "GLM DSA with FP8 KV cache on NVIDIA SM120/SM121 supports "
         },
@@ -13156,11 +13156,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/dsa/dsa_backend_kpool.py",
           "lines": [
-            41,
-            50
+            53,
+            62
           ],
           "anchor": "or dsa_impl in (\"fa3\", \"tilelang\", \"trtllm\")"
         },
@@ -13200,11 +13200,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/dsa/dsa_backend_kpool.py",
           "lines": [
-            41,
-            50
+            53,
+            62
           ],
           "anchor": "currently only supported by the FA3/TileLang/TRTLLM DSA {phase} "
         },
@@ -13245,22 +13245,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            675,
-            680
+            843,
+            848
           ],
           "anchor": "default = \"trtllm\" if major >= 10 else \"flashmla_kv\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/dsa/dsa_backend_kpool.py",
           "lines": [
-            41,
-            50
+            53,
+            62
           ],
           "anchor": "or dsa_impl in (\"fa3\", \"tilelang\", \"trtllm\")"
         }
@@ -13283,7 +13283,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/kernels/ops/attention/flash_mla_sm120.py",
           "lines": [
             29,
@@ -13294,7 +13294,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/kernels/ops/attention/flash_mla_sm120.py",
           "lines": [
             694,
@@ -13305,11 +13305,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/overrides.py",
           "lines": [
-            675,
-            680
+            843,
+            848
           ],
           "anchor": "default = \"trtllm\" if major >= 10 else \"flashmla_kv\""
         },
@@ -13355,33 +13355,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/bailing_moe_v3.py",
           "lines": [
-            88,
-            89
+            100,
+            101
           ],
           "anchor": "from sglang.srt.models.kimi_linear import KimiDeltaAttention"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/bailing_moe_v3.py",
           "lines": [
-            1413,
-            1413
+            2211,
+            2211
           ],
           "anchor": "class BailingMoeV3ForCausalLM(nn.Module):"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/configs/model_config.py",
           "lines": [
-            1302,
-            1306
+            1979,
+            1983
           ],
           "anchor": "\"BailingMoeV3ForCausalLM\" in self.hf_config.architectures"
         }
@@ -13409,7 +13409,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/registry.py",
           "lines": [
             145,
@@ -13431,7 +13431,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_loader/utils.py",
           "lines": [
             224,
@@ -13442,7 +13442,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_loader/utils.py",
           "lines": [
             186,
@@ -13453,7 +13453,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/transformers.py",
           "lines": [
             914,
@@ -13464,11 +13464,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/transformers.py",
           "lines": [
-            1617,
-            1617
+            1619,
+            1619
           ],
           "anchor": "class TransformersMoEForCausalLM(MoEMixin, CausalMixin, TransformersBase):"
         },
@@ -14152,44 +14152,44 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/kimi_k3.py",
           "lines": [
-            452,
-            465
+            634,
+            647
           ],
           "anchor": "moe_quant_config = Mxfp4Config(is_checkpoint_mxfp4_serialized=True)"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/mxfp4.py",
           "lines": [
-            631,
-            636
+            818,
+            823
           ],
           "anchor": "raise RuntimeError(\"MXFP4 Marlin requires SM90+.\")"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/mxfp4.py",
           "lines": [
-            409,
-            427
+            487,
+            505
           ],
           "anchor": "\"moe_runner_backend=flashinfer_mxfp4 requires SM90, SM100, \""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/mxfp4.py",
           "lines": [
-            1423,
-            1430
+            1731,
+            1738
           ],
           "anchor": "moe_runner_backend = MoeRunnerBackend.TRITON"
         },
@@ -14225,22 +14225,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/kimi_k3.py",
           "lines": [
-            187,
-            205
+            277,
+            295
           ],
           "anchor": "return {\"moe_runner_backend\": \"flashinfer_mxfp4\"}"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/mxfp4.py",
           "lines": [
-            1423,
-            1430
+            1731,
+            1738
           ],
           "anchor": "moe_runner_backend = MoeRunnerBackend.TRITON"
         },
@@ -14258,33 +14258,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/mxfp4.py",
           "lines": [
-            631,
-            636
+            818,
+            823
           ],
           "anchor": "raise RuntimeError(\"MXFP4 Marlin requires SM90+.\")"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/moe/moe_runner/marlin.py",
           "lines": [
-            142,
-            146
+            116,
+            120
           ],
           "anchor": "\"situ\","
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/moe/moe_runner/flashinfer_cutlass.py",
           "lines": [
-            530,
-            538
+            607,
+            615
           ],
           "anchor": "else ActivationType.Swiglu"
         }
@@ -14307,22 +14307,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/kimi_k3.py",
           "lines": [
-            187,
-            205
+            277,
+            295
           ],
           "anchor": "return {\"moe_runner_backend\": \"flashinfer_mxfp4\"}"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/kimi_k3.py",
           "lines": [
-            452,
-            465
+            634,
+            647
           ],
           "anchor": "moe_quant_config = Mxfp4Config(is_checkpoint_mxfp4_serialized=True)"
         },
@@ -14353,22 +14353,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/mxfp4.py",
           "lines": [
-            631,
-            636
+            818,
+            823
           ],
           "anchor": "raise RuntimeError(\"MXFP4 Marlin requires SM90+.\")"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/mxfp4.py",
           "lines": [
-            409,
-            427
+            487,
+            505
           ],
           "anchor": "\"moe_runner_backend=flashinfer_mxfp4 requires SM90, SM100, \""
         },
@@ -14404,44 +14404,44 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/mxfp4.py",
           "lines": [
-            631,
-            636
+            818,
+            823
           ],
           "anchor": "raise RuntimeError(\"MXFP4 Marlin requires SM90+.\")"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/moe/moe_runner/marlin.py",
           "lines": [
-            142,
-            146
+            116,
+            120
           ],
           "anchor": "\"situ\","
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/moe/moe_runner/flashinfer_cutlass.py",
           "lines": [
-            530,
-            538
+            607,
+            615
           ],
           "anchor": "else ActivationType.Swiglu"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/mxfp4.py",
           "lines": [
-            1423,
-            1430
+            1731,
+            1738
           ],
           "anchor": "moe_runner_backend = MoeRunnerBackend.TRITON"
         }
@@ -14464,11 +14464,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/kimi_k3.py",
           "lines": [
-            187,
-            205
+            277,
+            295
           ],
           "anchor": "return {\"moe_runner_backend\": \"flashinfer_mxfp4\"}"
         }
@@ -14496,22 +14496,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/linear/kda_backend.py",
           "lines": [
-            73,
-            74
+            220,
+            221
           ],
           "anchor": "if decode_backend.is_triton():"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/kimi_k3_hook.py",
           "lines": [
-            58,
-            75
+            72,
+            89
           ],
           "anchor": "linear_attn_decode_backend=\"triton\","
         }
@@ -14627,22 +14627,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/kimi_k25.py",
           "lines": [
-            680,
-            682
+            697,
+            699
           ],
           "anchor": "self.language_model = DeepseekV3ForCausalLM("
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/compressed_tensors/schemes/compressed_tensors_wNa16_moe.py",
           "lines": [
-            96,
-            98
+            106,
+            108
           ],
           "anchor": "return 80"
         }
@@ -14857,11 +14857,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/minimax_m3.py",
           "lines": [
-            57,
-            102
+            186,
+            231
           ],
           "anchor": "(MSA is SM100-only; sparse attention runs on the Triton path)."
         },
@@ -14906,11 +14906,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/minimax_m3.py",
           "lines": [
-            57,
-            102
+            186,
+            231
           ],
           "anchor": "(MSA is SM100-only; sparse attention runs on the Triton path)."
         },
@@ -14958,11 +14958,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/minimax_m3.py",
           "lines": [
-            57,
-            102
+            186,
+            231
           ],
           "anchor": "(MSA is SM100-only; sparse attention runs on the Triton path)."
         },
@@ -15017,11 +15017,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/minimax_m3.py",
           "lines": [
-            57,
-            102
+            186,
+            231
           ],
           "anchor": "(MSA is SM100-only; sparse attention runs on the Triton path)."
         }
@@ -15055,11 +15055,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/minimax_m3.py",
           "lines": [
-            57,
-            102
+            186,
+            231
           ],
           "anchor": "(MSA is SM100-only; sparse attention runs on the Triton path)."
         }
@@ -15282,11 +15282,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/compressed_tensors/schemes/compressed_tensors_w8a16_fp8.py",
           "lines": [
-            94,
-            109
+            126,
+            141
           ],
           "anchor": "f\"Unsupported weight strategy={self.strategy}, \""
         }
@@ -15634,11 +15634,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/fp8_utils.py",
           "lines": [
-            2336,
-            2340
+            3712,
+            3716
           ],
           "anchor": "return 80 <= sm < 89"
         }
@@ -16146,33 +16146,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen4_exp.py",
           "lines": [
-            2307,
-            2307
+            3124,
+            3124
           ],
           "anchor": "EntryClass = [Qwen4ExpForConditionalGeneration]"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/attention_registry.py",
           "lines": [
-            457,
-            465
+            596,
+            604
           ],
           "anchor": "full_attn_backend = QwenSparseAttnBackend(runner)"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/qwen_sparse_attn_backend.py",
           "lines": [
-            1319,
-            1321
+            1900,
+            1902
           ],
           "anchor": "output = sparse_gqa_fwd_interface_triton("
         },
@@ -16262,22 +16262,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/attention_registry.py",
           "lines": [
-            457,
-            465
+            596,
+            604
           ],
           "anchor": "full_attn_backend = QwenSparseAttnBackend(runner)"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/qwen_sparse_attn_backend.py",
           "lines": [
-            1319,
-            1321
+            1900,
+            1902
           ],
           "anchor": "output = sparse_gqa_fwd_interface_triton("
         },
@@ -16333,22 +16333,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/qwen4_exp.py",
           "lines": [
-            57,
-            71
+            78,
+            92
           ],
           "anchor": "if get_platform().is_sm100 and cfg.attention_backend is None:"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/qwen_sparse_attn_backend.py",
           "lines": [
-            50,
-            64
+            151,
+            165
           ],
           "anchor": "if not (is_sm100_supported() or is_sm120()):"
         },
@@ -16383,11 +16383,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/qwen_sparse_attn_backend.py",
           "lines": [
-            50,
-            64
+            151,
+            165
           ],
           "anchor": "if not (is_sm100_supported() or is_sm120()):"
         },
@@ -16668,33 +16668,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen3_5.py",
           "lines": [
-            2844,
-            2844
+            3071,
+            3071
           ],
           "anchor": "EntryClass = [Qwen3_5MoeForConditionalGeneration, Qwen3_5ForConditionalGeneration]"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen3_5_text.py",
           "lines": [
-            257,
-            257
+            344,
+            344
           ],
           "anchor": "EntryClass = [Qwen3_5MoeForCausalLM, Qwen3_5ForCausalLM]"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen3_next.py",
           "lines": [
-            1264,
-            1264
+            1479,
+            1479
           ],
           "anchor": "EntryClass = Qwen3NextForCausalLM"
         },
@@ -16746,51 +16746,51 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen3_5.py",
           "lines": [
-            2844,
-            2844
+            3071,
+            3071
           ],
           "anchor": "EntryClass = [Qwen3_5MoeForConditionalGeneration, Qwen3_5ForConditionalGeneration]"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen3_5_text.py",
           "lines": [
-            257,
-            257
+            344,
+            344
           ],
           "anchor": "EntryClass = [Qwen3_5MoeForCausalLM, Qwen3_5ForCausalLM]"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen3_next.py",
           "lines": [
-            1264,
-            1264
+            1479,
+            1479
           ],
           "anchor": "EntryClass = Qwen3NextForCausalLM"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/attention/attention_registry.py",
           "lines": [
-            432,
-            447
+            569,
+            584
           ],
           "anchor": "allowed = {\"triton\", \"trtllm_mha\", \"flashinfer\"}"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/qwen3_5.py",
           "lines": [
             24,
@@ -17228,7 +17228,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/gpt_oss.py",
           "lines": [
             40,
@@ -17284,11 +17284,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/gpt_oss.py",
           "lines": [
-            32,
-            33
+            28,
+            29
           ],
           "anchor": "overrides[\"attention_backend\"] = \"fa3\""
         },
@@ -17323,11 +17323,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/gpt_oss.py",
           "lines": [
-            30,
-            31
+            26,
+            27
           ],
           "anchor": "overrides[\"attention_backend\"] = \"trtllm_mha\""
         },
@@ -17345,11 +17345,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/mxfp4.py",
           "lines": [
-            410,
-            411
+            488,
+            489
           ],
           "anchor": "self._fi_kernel = \"trtllm_sm100\""
         }
@@ -17373,7 +17373,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/gpt_oss.py",
           "lines": [
             40,
@@ -17384,22 +17384,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/gpt_oss.py",
           "lines": [
-            70,
-            75
+            66,
+            71
           ],
           "anchor": "Detected SM120 and MXFP4 quantization format for GPT-OSS model, "
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/layers/quantization/mxfp4.py",
           "lines": [
-            412,
-            413
+            490,
+            491
           ],
           "anchor": "self._fi_kernel = \"cutlass_sm120\""
         }
@@ -17760,22 +17760,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/gemma4_mm.py",
           "lines": [
-            1136,
-            1136
+            1203,
+            1203
           ],
           "anchor": "EntryClass = Gemma4ForConditionalGeneration"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/gemma4_unified.py",
           "lines": [
-            439,
-            439
+            454,
+            454
           ],
           "anchor": "EntryClass = Gemma4UnifiedForConditionalGeneration"
         },
@@ -17823,22 +17823,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/gemma4_mm.py",
           "lines": [
-            1136,
-            1136
+            1203,
+            1203
           ],
           "anchor": "EntryClass = Gemma4ForConditionalGeneration"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/gemma4_unified.py",
           "lines": [
-            439,
-            439
+            454,
+            454
           ],
           "anchor": "EntryClass = Gemma4UnifiedForConditionalGeneration"
         },
@@ -17939,18 +17939,18 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/mllama4.py",
           "lines": [
-            1033,
-            1033
+            1023,
+            1023
           ],
           "anchor": "EntryClass = Llama4ForConditionalGeneration"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/llama4.py",
           "lines": [
             23,
@@ -18153,22 +18153,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/nemotron_h.py",
           "lines": [
-            1146,
-            1146
+            1447,
+            1447
           ],
           "anchor": "EntryClass = [NemotronHForCausalLM, NemotronHPuzzleForCausalLM]"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/nemotron_h.py",
           "lines": [
-            79,
-            101
+            133,
+            155
           ],
           "anchor": "overrides[\"moe_runner_backend\"] = \"flashinfer_cutlass\""
         },
@@ -18200,22 +18200,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/nemotron_h.py",
           "lines": [
-            1146,
-            1146
+            1447,
+            1447
           ],
           "anchor": "EntryClass = [NemotronHForCausalLM, NemotronHPuzzleForCausalLM]"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/nemotron_h.py",
           "lines": [
-            79,
-            101
+            133,
+            155
           ],
           "anchor": "overrides[\"moe_runner_backend\"] = \"flashinfer_cutlass\""
         },
@@ -18245,22 +18245,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/nemotron_h.py",
           "lines": [
-            1146,
-            1146
+            1447,
+            1447
           ],
           "anchor": "EntryClass = [NemotronHForCausalLM, NemotronHPuzzleForCausalLM]"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/nemotron_h.py",
           "lines": [
-            82,
-            86
+            125,
+            129
           ],
           "anchor": "overrides[\"moe_runner_backend\"] = \"flashinfer_trtllm\""
         },
@@ -18299,22 +18299,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/nemotron_h.py",
           "lines": [
-            1146,
-            1146
+            1447,
+            1447
           ],
           "anchor": "EntryClass = [NemotronHForCausalLM, NemotronHPuzzleForCausalLM]"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/nemotron_h.py",
           "lines": [
-            79,
-            101
+            133,
+            155
           ],
           "anchor": "overrides[\"moe_runner_backend\"] = \"flashinfer_cutlass\""
         }
@@ -18341,11 +18341,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/nemotron_h.py",
           "lines": [
-            79,
-            101
+            133,
+            155
           ],
           "anchor": "overrides[\"moe_runner_backend\"] = \"flashinfer_cutlass\""
         },
@@ -18414,11 +18414,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/granite.py",
           "lines": [
-            552,
-            552
+            541,
+            541
           ],
           "anchor": "EntryClass = [GraniteForCausalLM, GraniteSWAForCausalLM]"
         }
@@ -18501,7 +18501,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_loader/utils.py",
           "lines": [
             127,
@@ -18512,7 +18512,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_loader/utils.py",
           "lines": [
             143,
@@ -18523,7 +18523,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/transformers.py",
           "lines": [
             618,
@@ -20026,33 +20026,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen3_5_text.py",
           "lines": [
-            257,
-            257
+            344,
+            344
           ],
           "anchor": "EntryClass = [Qwen3_5MoeForCausalLM, Qwen3_5ForCausalLM]"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen3_5_text.py",
           "lines": [
-            160,
-            167
+            190,
+            197
           ],
           "anchor": "pp_proxy_tensors: Optional[PPProxyTensors] = None,"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen3_5_text.py",
           "lines": [
-            222,
-            222
+            301,
+            301
           ],
           "anchor": "class Qwen3_5MoeForCausalLM(Qwen3_5ForCausalLM):"
         },
@@ -20095,33 +20095,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen3_5.py",
           "lines": [
-            2844,
-            2844
+            3071,
+            3071
           ],
           "anchor": "EntryClass = [Qwen3_5MoeForConditionalGeneration, Qwen3_5ForConditionalGeneration]"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen3_5.py",
           "lines": [
-            2248,
-            2248
+            2406,
+            2406
           ],
           "anchor": "class Qwen3_5ForConditionalGeneration(Qwen3VLForConditionalGeneration):"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen3_5.py",
           "lines": [
-            2409,
-            2409
+            2628,
+            2628
           ],
           "anchor": "class Qwen3_5MoeForConditionalGeneration(Qwen3VLForConditionalGeneration):"
         },
@@ -20166,11 +20166,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen4_exp.py",
           "lines": [
-            2307,
-            2307
+            3124,
+            3124
           ],
           "anchor": "EntryClass = [Qwen4ExpForConditionalGeneration]"
         },
@@ -20199,33 +20199,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen4_exp.py",
           "lines": [
-            1675,
-            1677
+            2354,
+            2356
           ],
           "anchor": "if not self.pp_group.is_first_rank:"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen4_exp.py",
           "lines": [
-            2118,
-            2135
+            2938,
+            2955
           ],
           "anchor": "layer_id < self.start_layer or layer_id >= self.end_layer"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_overrides/qwen4_exp.py",
           "lines": [
-            28,
-            37
+            50,
+            59
           ],
           "anchor": "Qwen4-Exp PD with MORI requires --pp-size 1; MORI does not yet "
         },
@@ -20259,11 +20259,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/qwen3_next.py",
           "lines": [
-            984,
-            984
+            1212,
+            1212
           ],
           "anchor": "assert self.pp_group.is_first_rank and self.pp_group.is_last_rank"
         },
@@ -20281,11 +20281,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_executor/model_runner.py",
           "lines": [
-            471,
-            480
+            608,
+            617
           ],
           "anchor": "\"Pipeline Parallel is not compatible with this model.\""
         }
@@ -20313,7 +20313,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/configs/deepseek_v41.py",
           "lines": [
             38,
@@ -20324,11 +20324,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/model_hook.py",
           "lines": [
-            432,
-            441
+            532,
+            541
           ],
           "anchor": "validate_deepseek_v41_features(server_args)"
         },
@@ -20346,11 +20346,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/arg_groups/deepseek_v4_hook.py",
           "lines": [
-            214,
-            232
+            395,
+            413
           ],
           "anchor": "(\"pipeline parallelism\", cfg.pp_size > 1),"
         }
@@ -20378,11 +20378,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/deepseek_v4.py",
           "lines": [
-            5778,
-            5778
+            6136,
+            6136
           ],
           "anchor": "EntryClass = [DeepseekV4ForCausalLM]"
         },
@@ -20400,29 +20400,29 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/deepseek_v4.py",
           "lines": [
-            4396,
-            4396
+            4303,
+            4303
           ],
           "anchor": "assert self.pp_group.world_size == 1, \"pre-mix hand-off across PP is not wired\""
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/configs/deepseek_v4.py",
           "lines": [
-            135,
-            135
+            143,
+            143
           ],
           "anchor": "hc_pre_from_prev_sublayer: bool = False"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/configs/deepseek_v41.py",
           "lines": [
             47,
@@ -20454,11 +20454,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/glm4_moe.py",
           "lines": [
-            1437,
-            1437
+            1272,
+            1272
           ],
           "anchor": "class GlmMoeDsaForCausalLM(DeepseekV2ForCausalLM):"
         },
@@ -20487,11 +20487,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/configs/model_config.py",
           "lines": [
-            356,
-            357
+            688,
+            689
           ],
           "anchor": "def dsa_layer_skips_topk(config: PretrainedConfig, layer_id: int) -> bool:"
         },
@@ -20531,11 +20531,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/glm5_next.py",
           "lines": [
-            1846,
-            1846
+            2472,
+            2472
           ],
           "anchor": "EntryClass = [Glm5NextForConditionalGeneration]"
         },
@@ -20667,22 +20667,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/kimi_k25.py",
           "lines": [
-            831,
-            848
+            838,
+            855
           ],
           "anchor": "pp_proxy_tensors=pp_proxy_tensors,"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/kimi_k25.py",
           "lines": [
-            681,
-            681
+            698,
+            698
           ],
           "anchor": "self.language_model = DeepseekV3ForCausalLM("
         }
@@ -20710,33 +20710,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/minimax_m3_vl.py",
           "lines": [
-            432,
-            432
+            511,
+            511
           ],
           "anchor": "EntryClass = [MiniMaxM3SparseForConditionalGeneration]"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/minimax_m3_vl.py",
           "lines": [
-            243,
-            250
+            301,
+            308
           ],
           "anchor": "pp_proxy_tensors: Optional[PPProxyTensors] = None,"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/mem_cache/hybrid_cache/hybrid_pool_assembler.py",
           "lines": [
-            2273,
-            2277
+            3055,
+            3059
           ],
           "anchor": "MiniMax-M3 sparse HiCache does not support pipeline parallelism "
         }
@@ -20765,11 +20765,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/mistral.py",
           "lines": [
-            201,
-            201
+            191,
+            191
           ],
           "anchor": "EntryClass = [MistralForCausalLM,"
         },
@@ -20787,7 +20787,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/llava.py",
           "lines": [
             838,
@@ -20798,11 +20798,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/ministral3.py",
           "lines": [
-            159,
-            159
+            156,
+            156
           ],
           "anchor": "class Ministral3ForCausalLM(LlamaForCausalLM):"
         },
@@ -20885,11 +20885,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_executor/model_runner.py",
           "lines": [
-            471,
-            480
+            608,
+            617
           ],
           "anchor": "\"Pipeline Parallel is not compatible with this model.\""
         }
@@ -20939,11 +20939,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/pixtral.py",
           "lines": [
-            115,
-            115
+            146,
+            146
           ],
           "anchor": "self.language_model = MistralLarge3ForCausalLM("
         },
@@ -20961,11 +20961,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_executor/model_runner.py",
           "lines": [
-            471,
-            480
+            608,
+            617
           ],
           "anchor": "\"Pipeline Parallel is not compatible with this model.\""
         }
@@ -20994,22 +20994,22 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/gemma4_mm.py",
           "lines": [
-            1136,
-            1136
+            1203,
+            1203
           ],
           "anchor": "EntryClass = Gemma4ForConditionalGeneration"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/gemma4_mm.py",
           "lines": [
-            601,
-            607
+            667,
+            673
           ],
           "anchor": "pp_proxy_tensors: Optional[PPProxyTensors] = None,"
         }
@@ -21037,11 +21037,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/gemma4_causal.py",
           "lines": [
-            807,
-            820
+            947,
+            960
           ],
           "anchor": "Pipeline parallelism is currently incompatible with "
         }
@@ -21069,33 +21069,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/gemma4_unified.py",
           "lines": [
-            439,
-            439
+            454,
+            454
           ],
           "anchor": "EntryClass = Gemma4UnifiedForConditionalGeneration"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/gemma4_unified.py",
           "lines": [
-            234,
-            235
+            249,
+            250
           ],
           "anchor": "def forward(self, *args, **kwargs):"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_executor/model_runner.py",
           "lines": [
-            471,
-            480
+            608,
+            617
           ],
           "anchor": "\"Pipeline Parallel is not compatible with this model.\""
         }
@@ -21193,7 +21193,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/granite.py",
           "lines": [
             392,
@@ -21204,11 +21204,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_executor/model_runner.py",
           "lines": [
-            471,
-            480
+            608,
+            617
           ],
           "anchor": "\"Pipeline Parallel is not compatible with this model.\""
         }
@@ -21236,7 +21236,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/registry.py",
           "lines": [
             88,
@@ -21247,7 +21247,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/transformers.py",
           "lines": [
             848,
@@ -21279,7 +21279,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/hunyuan_v3.py",
           "lines": [
             519,
@@ -21290,11 +21290,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_executor/model_runner.py",
           "lines": [
-            471,
-            480
+            608,
+            617
           ],
           "anchor": "\"Pipeline Parallel is not compatible with this model.\""
         }
@@ -21322,11 +21322,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/mimo_v2.py",
           "lines": [
-            1683,
-            1683
+            1843,
+            1843
           ],
           "anchor": "EntryClass = [MiMoV2ForCausalLM, MiMoV2FlashForCausalLM]"
         },
@@ -21419,7 +21419,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/registry.py",
           "lines": [
             88,
@@ -21430,7 +21430,7 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/transformers.py",
           "lines": [
             848,
@@ -21462,11 +21462,11 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/bailing_moe_v3.py",
           "lines": [
-            2099,
-            2101
+            3011,
+            3013
           ],
           "anchor": "BailingMoeV3ForCausalLM,"
         },
@@ -21506,33 +21506,33 @@
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/mllama4.py",
           "lines": [
-            1033,
-            1033
+            1023,
+            1023
           ],
           "anchor": "EntryClass = Llama4ForConditionalGeneration"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/models/mllama4.py",
           "lines": [
-            590,
-            596
+            580,
+            586
           ],
           "anchor": "**kwargs: object,"
         },
         {
           "kind": "code",
           "repo": "sgl-project/sglang",
-          "ref": "v0.5.21",
+          "ref": "v1.0.1",
           "path": "python/sglang/srt/model_executor/model_runner.py",
           "lines": [
-            471,
-            480
+            608,
+            617
           ],
           "anchor": "\"Pipeline Parallel is not compatible with this model.\""
         }
