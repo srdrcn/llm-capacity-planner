@@ -26,7 +26,9 @@ export interface ModelInfo {
   id: string;
   /** The name asked for, when its publisher's FP8 version was taken instead. */
   asked: string;
+  /** The site it was read from: its name, and which one it is. */
   source: string;
+  hub: ModelSource['id'];
   page: string;
   /** Weight format: bf16, fp8, nvfp4, mxfp4, int4, int8. */
   format: string;
@@ -252,6 +254,7 @@ export async function modelAnswer(asked: string, deps: ModelDeps): Promise<Model
         id,
         asked,
         source: source.name,
+        hub: source.id,
         page: source.page(id),
         format: parallel.weights,
         family,

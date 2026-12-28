@@ -1,10 +1,11 @@
 /** The parts below the answer: why, growth, every card, other models, one's own data, the technical side. */
 import { costOf, curveOf, optionOf, ranked, type Service } from '../../sizing/advice';
 import type { CardAnswer, ModelAnswer } from '../../web/model';
-import { paceFrom, readPrinted, testCommand, testOf } from '../measure';
-import { cardKey, ownWithin, OWN_KEYS, within, type OwnKey, type State } from '../state';
-import { commandOf, day, fast, FORMAT, gb, moment, modelLine, nameOf, num, obstacleText, percent, PROBLEM, range, reasonsOf, rough, TERMS, usd, whyNot, type Reason } from '../text';
-import { usageOf } from '../usage';
+import { startCommand, testCommand } from '../command';
+import { paceFrom, readPrinted, testOf } from '../measure';
+import { cardKey, MOST_PEOPLE, ownWithin, OWN_KEYS, within, type OwnKey, type State } from '../state';
+import { day, fast, FORMAT, gb, moment, modelLine, nameOf, NO_USAGE, num, obstacleText, percent, PROBLEM, range, reasonsOf, rough, TERMS, usageText, usd, whyNot, type Reason } from '../text';
+import { ownFrom, usageOf } from '../usage';
 import { countOf, growthOf, MONTH, viewOf, type Shown, type View } from '../view';
 import { Failure, type App, type Trouble } from './app';
 import { chartOf } from './chart';
@@ -245,27 +246,37 @@ const own: Tab = {
   title: 'Kendi verim',
   draw(panel, app) {
     const shown = working(app);
-    const test = shown && testOf(app.view.load, shown.service.usual.settles ? shown.service.usual.mean : shown.service.usual.hold);
+    const test = shown && testOf(app.view.load, shown.service.usual.settles ? shown.service.usual.most : shown.service.usual.hold);
     // Built once: what was typed stays while the rest of the page changes.
     if (panel.dataset.built === 'verim') {
       const command = panel.querySelector('#command');
-      if (command && shown && test) command.textContent = `${commandOf(app.answer.model, app.view.load, shown.service.fleet.way)}\n${testCommand(app.answer.model.id, test)}`;
+      if (command && shown && test) command.textContent = `${startCommand(app.answer.model, app.view.load, shown.service.fleet.way)}\n${testCommand(app.answer.model, test)}`;
       return;
     }
     panel.dataset.built = 'verim';
     const found = h('div', { role: 'status' });
     const read = (text: string) => {
       const u = usageOf(text);
-      if (!u) return show(found, h('p', { class: 'found-box' }, 'Bu dosyada istek ve cevap uzunluğu bulunamadı. Her satırda “prompt_tokens / input_tokens” ve “completion_tokens / output_tokens” gibi iki sütun olmalı.'));
-      const list = OWN_KEYS.filter((k) => u.own[k] !== undefined);
+      if (typeof u === 'string') return show(found, h('p', { class: 'found-box' }, NO_USAGE[u]));
+      const table = h('tbody');
+      const people = h('input', { type: 'number', inputmode: 'numeric', min: 1, id: 'recorded', oninput: () => draw() });
+      people.value = u.people === undefined ? '' : String(u.people);
+      const taken = () => ownFrom(u, within(people.value, 1, MOST_PEOPLE));
+      const draw = () => {
+        const own = taken();
+        show(table, OWN_KEYS.filter((k) => own[k] !== undefined).map((k) => h('tr', {}, h('td', {}, OWN_NAMES[k]), h('td', { class: 'n' }, k === 'cached' ? percent(own[k] as number) : num(own[k] as number, 2)))));
+      };
+      draw();
       show(
         found,
         h(
           'div',
           { class: 'found-box' },
-          h('p', {}, h('b', {}, `${num(u.requests)} istek okundu`), u.people !== undefined && `, ${num(u.people)} kişi`, u.hours !== undefined && `, ${u.hours < 48 ? `${num(u.hours, 1)} saat` : `${num(u.hours / 24)} gün`}`, '.'),
-          h('table', {}, h('tbody', {}, list.map((k) => h('tr', {}, h('td', {}, OWN_NAMES[k]), h('td', { class: 'n' }, k === 'cached' ? percent(u.own[k] as number) : num(u.own[k] as number, 2)))))),
-          h('p', { style: 'margin:12px 0 0' }, h('button', { type: 'button', class: 'main', onclick: () => app.change({ own: { ...app.state.own, ...u.own }, ...(u.people === undefined ? {} : { people: u.people }) }) }, 'Hesapta bunları kullan')),
+          h('p', {}, h('b', {}, usageText(u))),
+          u.busiest !== undefined && h('label', { class: 'recorded' }, 'Bu kayıt kaç kişinin kullanımı?', people, h('small', {}, u.people === undefined ? 'Dosyada kişi adı yok; bilirseniz yazın.' : 'Dosyadaki kişi ya da anahtar sayısı; yanlışsa düzeltin.')),
+          h('table', {}, table),
+          h('p', { class: 'muted', style: 'margin:12px 0 0' }, 'Buradan yalnızca alışkanlıklar alınır; kaç kişi için kart arandığını “Kaç kişi kullanacak?” sorusu belirler.'),
+          h('p', { style: 'margin:12px 0 0' }, h('button', { type: 'button', class: 'main', onclick: () => app.change({ own: { ...(app.state.own.tokS === undefined ? {} : { tokS: app.state.own.tokS }), ...taken() } }) }, 'Hesapta bunları kullan')),
         ),
       );
     };
@@ -292,12 +303,12 @@ const own: Tab = {
       panel,
       h('p', {}, 'Hesabı en çok sizin kendi verileriniz keskinleştirir. Dosyalar yalnızca tarayıcınızda okunur, hiçbir yere gönderilmez.'),
       h('h3', {}, '1. Kullanım kaydınız varsa'),
-      h('p', {}, 'Şimdi kullandığınız yapay zekâ hizmetinin ya da ağ geçidinin (LiteLLM, OpenAI, Anthropic, Langfuse…) kullanım dökümünü seçin: CSV, JSON ya da JSONL. Kim, ne zaman, kaç token yazmış yeter; mesajların içeriği gerekmez.'),
+      h('p', {}, 'Şimdi kullandığınız yapay zekâ hizmetinin ya da ağ geçidinin (LiteLLM, OpenAI, Anthropic, Langfuse…) kullanım dökümünü seçin: CSV, JSON ya da JSONL. Kim, ne zaman, kaç token yeter; mesajların içeriği gerekmez. Saatlik ya da günlük toplamlar da olur, istek sayısını da veriyorlarsa.'),
       h('p', {}, h('label', { class: 'chip pick' }, 'Dosya seç', h('input', { type: 'file', accept: '.csv,.json,.jsonl,.txt,.tsv', 'aria-label': 'Kullanım kaydı dosyası', onchange: (e: Event) => void (e.target as HTMLInputElement).files?.[0]?.text().then(read) }))),
       found,
       h('h3', {}, '2. Kartı bir saatliğine deneyebiliyorsanız'),
       h('p', {}, 'Almadan önce aynı kartı kiralayıp vLLM’in kendi hız testini çalıştırın. Önce ilk satırı, sunucu açılınca başka bir pencerede ikinciyi çalıştırın; yazdığı tabloyu aşağıya yapıştırın. Hesap bundan sonra sizin sunucunuzun gerçek hızıyla yapılır.'),
-      shown && test && h('pre', { id: 'command' }, `${commandOf(app.answer.model, app.view.load, shown.service.fleet.way)}\n${testCommand(app.answer.model.id, test)}`),
+      shown && test && h('pre', { id: 'command' }, `${startCommand(app.answer.model, app.view.load, shown.service.fleet.way)}\n${testCommand(app.answer.model, test)}`),
       paste,
       h('p', { style: 'margin-top:8px' }, h('button', { type: 'button', class: 'chip', onclick: measured }, 'Ölçümü oku')),
       outcome,
@@ -329,9 +340,9 @@ const technical: Tab = {
       panel,
       shown && way && [
         h('h3', { style: 'margin-top:0' }, 'Başlatma komutu'),
-        h('pre', {}, commandOf(model, view.load, way)),
-        h('p', {}, copyButton(commandOf(model, view.load, way))),
-        h('p', { class: 'small muted' }, `${shown.service.fleet.copies > 1 ? `Bu komut bir kopya içindir. ${num(shown.service.fleet.copies)} kopyanın her birini kendi kartlarında (CUDA_VISIBLE_DEVICES) ve kendi kapısında başlatın, önlerine bir yük dağıtıcı koyun. ` : ''}Bellek payını (--gpu-memory-utilization) vLLM 0.34 ve sonrası kendisi en iyi ayarlar; vermeyin.`),
+        h('pre', {}, startCommand(model, view.load, way)),
+        h('p', {}, copyButton(startCommand(model, view.load, way))),
+        h('p', { class: 'small muted' }, `${shown.service.fleet.copies > 1 ? `Bu komut bir kopya içindir. ${num(shown.service.fleet.copies)} kopyanın her birini kendi kartlarında (CUDA_VISIBLE_DEVICES) ve kendi kapısında başlatın, önlerine bir yük dağıtıcı koyun. ` : ''}${model.hub === 'modelscope' ? 'Model ModelScope’tan indirilir; vLLM’i pip ile kurduysanız önce “pip install modelscope” gerekir. ' : ''}Bellek payını (--gpu-memory-utilization) vLLM 0.34 ve sonrası kendisi en iyi ayarlar; vermeyin.`),
       ],
       h('h3', {}, 'Bu hesapta kullanılanlar'),
       h('dl', {}, facts.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
@@ -364,7 +375,8 @@ const technical: Tab = {
 };
 
 export const TABS: readonly Tab[] = [why, growth, cards, models, own, technical];
-export const ownFrom = (key: OwnKey, value: string, times = 1): State['own'] => {
+/** A number typed into the field of an assumption; an empty field goes back to the usual one. */
+export const typed = (key: OwnKey, value: string, times = 1): State['own'] => {
   const v = ownWithin(key, value.trim() === '' ? Number.NaN : Number(value) * times);
   return v === undefined ? {} : { [key]: v };
 };

@@ -27,6 +27,7 @@ describe('modelAnswer', () => {
       id: Q,
       asked: Q,
       source: 'Hub',
+      hub: 'huggingface',
       page: `https://hub.test/${Q}`,
       format: 'bf16',
       family: 'dense',

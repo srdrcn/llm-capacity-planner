@@ -179,6 +179,9 @@ pre { background: var(--page); border-radius: 10px; padding: 12px 14px; margin: 
 #panel dt { font-weight: 600; margin-top: 10px; }
 #panel dd { margin: 0; color: var(--muted); max-width: 76ch; }
 .found-box { border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin: 12px 0; }
+.recorded { display: block; margin: 0 0 12px; }
+.recorded input { display: block; width: 140px; margin: 6px 0; }
+.recorded small { color: var(--muted); }
 #tip { position: fixed; pointer-events: none; background: var(--text); color: var(--page); border-radius: 8px; padding: 7px 11px; font-size: 14px; max-width: 270px; z-index: 5; }
 #tip b, #tip span { display: block; }
 #bar { display: none; }

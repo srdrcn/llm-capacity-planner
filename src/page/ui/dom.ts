@@ -4,7 +4,7 @@ type Value = string | number | boolean | undefined | ((e: never) => void);
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-const flat = (kids: Child[]): (Node | string)[] => kids.flat(Number.POSITIVE_INFINITY).filter((k) => k !== undefined && k !== null && k !== false) as (Node | string)[];
+const flat = (kids: readonly Child[]): (Node | string)[] => kids.flatMap((k) => (Array.isArray(k) ? flat(k) : k === undefined || k === null || k === false ? [] : [k]));
 
 function fill<E extends Element>(e: E, attrs: Record<string, Value>, kids: Child[]): E {
   for (const [k, v] of Object.entries(attrs)) {
@@ -19,7 +19,7 @@ function fill<E extends Element>(e: E, attrs: Record<string, Value>, kids: Child
 export const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, Value> = {}, ...kids: Child[]): HTMLElementTagNameMap[K] => fill(document.createElement(tag), attrs, kids);
 export const svg = (tag: string, attrs: Record<string, Value> = {}, ...kids: Child[]): SVGElement => fill(document.createElementNS('http://www.w3.org/2000/svg', tag), attrs, kids);
 
-/** Replaces the children only when what they say changes, so that a screen reader is not told the same twice. */
+/** Puts these in an element in place of what it holds. */
 export function show(e: Element, ...kids: Child[]): void {
   e.replaceChildren(...flat(kids));
 }

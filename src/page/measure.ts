@@ -1,18 +1,20 @@
 /**
- * The visitor's own measurement: the command that makes it (vLLM's own load test), reading what it prints, and how the
- * steps of that server compare with the computed ones. Nothing leaves the browser.
+ * The visitor's own measurement: the load to test with (vLLM's own load test makes it), reading what it prints, and how
+ * the steps of that server compare with the computed ones. Nothing leaves the browser.
  */
 import { wordMs } from '../sizing/bench';
 import type { Load } from '../sizing/load';
 import type { Engine } from '../sizing/simulate';
+import type { Test } from './command';
 
-/** A load the test can make and that is over in a few minutes. */
-export function testOf(l: Load, atOnce: number): { prompt: number; answer: number; clients: number } {
-  return { prompt: Math.round(Math.min(8000, Math.max(200, l.prompt * (1 - l.cached)))), answer: Math.round(Math.min(500, Math.max(100, l.answer))), clients: Math.max(1, Math.min(64, Math.round(atOnce))) };
+/** Fewer than this at once, or in all, would measure little but chance. */
+const LEAST = { clients: 4, requests: 20 };
+
+/** A load the test can make and that is over in a few minutes; `atOnce`: the most requests written at the same time. */
+export function testOf(l: Load, atOnce: number): Test {
+  const clients = Math.max(LEAST.clients, Math.min(64, Math.round(atOnce)));
+  return { prompt: Math.round(Math.min(8000, Math.max(200, l.prompt * (1 - l.cached)))), answer: Math.round(Math.min(500, Math.max(100, l.answer))), clients, requests: Math.max(LEAST.requests, 4 * clients) };
 }
-
-export const testCommand = (model: string, t: ReturnType<typeof testOf>): string =>
-  `vllm bench serve --model ${model} --dataset-name random --random-input-len ${t.prompt} --random-output-len ${t.answer} --max-concurrency ${t.clients} --num-prompts ${4 * t.clients} --ignore-eos`;
 
 /** What the test printed. */
 export interface Printed {

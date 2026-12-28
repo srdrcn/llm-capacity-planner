@@ -10,7 +10,7 @@ import { Failure, find, memory, status, suggestions, type App, type Trouble } fr
 import { $, h, segments, show } from './dom';
 import { screenOf } from './screen';
 import { stageOf } from './stage';
-import { ownFrom, TABS, type Ready } from './tabs';
+import { TABS, typed, type Ready } from './tabs';
 
 let state = stateOf(location.hash);
 const app: App = { ...memory(() => state), state, change };
@@ -30,7 +30,7 @@ function stepper(label: string): { box: HTMLElement; more: HTMLElement; set(n: n
     const cards = Math.round(Math.min(MOST_CARDS, Math.max(1, n)));
     if (cards !== now || state.cards === undefined) change({ card: app.view.shown.card.id, cards });
   };
-  const input = h('input', { type: 'number', inputmode: 'numeric', min: 1, max: MOST_CARDS, 'aria-label': label, oninput: () => to(within(input.value, 1, MOST_CARDS)), onblur: () => (input.value = String(now)) });
+  const input: HTMLInputElement = h('input', { type: 'number', inputmode: 'numeric', min: 1, max: MOST_CARDS, 'aria-label': label, oninput: () => to(within(input.value, 1, MOST_CARDS)), onblur: () => (input.value = String(now)) });
   const less = h('button', { type: 'button', 'aria-label': 'Bir kart azalt', onclick: () => to(now - 1) }, '−');
   const more = h('button', { type: 'button', 'aria-label': 'Bir kart artır', onclick: () => to(now + 1) }, '+');
   return {
@@ -125,7 +125,7 @@ const fields = FIELDS.map((f) => {
   const input = h('input', { type: 'number', inputmode: 'decimal', step: 'any', min: 0, oninput: () => {
     const own = { ...state.own };
     delete own[f.key];
-    change({ own: { ...own, ...ownFrom(f.key, input.value, f.times?.(state.purpose)) } });
+    change({ own: { ...own, ...typed(f.key, input.value, f.times?.(state.purpose)) } });
   } });
   return { ...f, input, name: h('span'), small: h('small') };
 });
@@ -259,8 +259,8 @@ function headline(ready: Ready | undefined): void {
       count.more.focus();
     } }, `${num(x.fix)} karta çıkar${x.fixUsd === undefined ? '' : ` (${usd(x.fixUsd)}${state.pay === 'rent' ? '/ay' : ''})`}`)),
   ];
-  // Told again only when it says something else.
-  const key = `${x.title}|${x.text}|${state.model}`;
+  // Told again, to those who listen to it too, only when it says something else.
+  const key = JSON.stringify([x, state.model, state.purpose, state.pay]);
   if ($('headline').dataset.key === key) return;
   $('headline').dataset.key = key;
   show($('headline'), say);
@@ -398,7 +398,7 @@ function draw(): void {
   $('controls').hidden = !shown;
   back.hidden = !shown || (state.cards === undefined && state.card === undefined && state.mode !== 'own');
   show($('tiles'), shown?.service && tilesOf(state, app.view, shown as Shown & { service: Service }).map((t) => h('div', { class: 'tile' }, h('span', {}, t.label), h('b', {}, t.value), h('p', {}, t.text), t.prices && h('button', { type: 'button', class: 'link small', onclick: toPrices }, 'Fiyatları değiştir'))));
-  show($('notes'), shown && notesOf(app.answer, app.view, shown).map((t) => h('li', {}, t)));
+  show($('notes'), shown && notesOf(state, app.answer, app.view, shown).map((t) => h('li', {}, t)));
   scene(ready());
   panel(ready());
   bar(shown);

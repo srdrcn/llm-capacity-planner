@@ -10,6 +10,7 @@ import type { CardAnswer, ModelAnswer, ModelInfo, Problem } from '../web/model';
 import { MONTH, monthsToEven, type Obstacle, type Shown, type View } from './view';
 import { cardKey, type State } from './state';
 import type { Traffic } from './traffic';
+import type { NoUsage, Usage } from './usage';
 
 export const num = (x: number, digits = 0): string => x.toLocaleString('tr-TR', { maximumFractionDigits: digits });
 /** An estimate is good for two figures: 1.069 is said as 1.100. */
@@ -71,6 +72,17 @@ export const PROBLEM: Record<Problem | 'offline' | 'server', { title: string; te
   unsized: { title: 'Bu modelin hızı hesaplanamıyor', text: 'Ayar dosyası, bir kelimenin modelin ne kadarından geçtiğini söylemiyor. Tahmin yürütmek yerine sonuç göstermiyoruz.' },
   'bad-request': { title: 'Bu bir model adına benzemiyor', text: 'Ad “yayıncı/model” biçimindedir; örneğin Qwen/Qwen3-32B.' },
 };
+
+export const NO_USAGE: Record<NoUsage, string> = {
+  unknown: 'Bu dosyada istek ve cevap uzunluğu bulunamadı. Her satırda “prompt_tokens / input_tokens” ve “completion_tokens / output_tokens” gibi iki sütun olmalı.',
+  summed: 'Bu dosyanın satırları tek tek istekler değil, toplamlar; kaç isteğin toplamı oldukları da yazmıyor. Her isteği ayrı satırda gösteren ya da istek sayısını da (“requests” gibi bir sütunda) veren bir döküm seçin.',
+};
+
+/** What was found in a record: "12.400 istek okundu, 30 gün; en yoğun saatte 310 istek gelmiş." */
+export function usageText(u: Usage): string {
+  const time = u.hours === undefined ? '' : `, ${u.hours < 48 ? `${num(u.hours, 1)} saat` : `${num(u.hours / 24)} gün`}`;
+  return `${num(u.requests)} istek okundu${time}${u.busiest === undefined ? '. Zamanları bulunamadığı için kişi başı istek sayısı çıkarılamıyor' : `; en yoğun saatte ${num(u.busiest)} istek gelmiş`}.`;
+}
 
 export const VERDICT: Record<Verdict, { icon: string; title: string }> = {
   sure: { icon: '✓', title: 'Rahat' },
@@ -162,10 +174,16 @@ export function tilesOf(s: State, v: View, shown: Shown & { service: Service }):
   const { load } = v;
   const { fleet, usual } = shown.service;
   const agent = s.purpose === 'code';
-  const reach: Tile = { label: 'Kaç kişiye yeter', value: range(fleet.sure, fleet.likely), text: s.pace ? 'Alt sayı, kendi ölçümünüze küçük bir pay bırakır.' : `Alt sayı, sunucu hesaptan ${percent(v.slower - 1)} yavaş çıksa bile yeter.` };
+  const slower = percent(v.slower - 1);
+  const reach: Tile = {
+    label: 'Kaç kişiye yeter',
+    ...(fleet.sure < 1
+      ? { value: `en çok ${rough(fleet.likely)}`, text: `Hesap tutarsa. Sunucu ${slower} yavaş çıkarsa istenen hız hiç tutmuyor.` }
+      : { value: range(fleet.sure, fleet.likely), text: s.pace ? 'Alt sayı, kendi ölçümünüze küçük bir pay bırakır.' : `Alt sayı, sunucu hesaptan ${slower} yavaş çıksa bile yeter.` }),
+  };
   const last = s.mode === 'own' ? powerTile(shown) : costTile(s, shown);
   const speed = 'Yoğun anda hız';
-  if (!usual.settles) return [reach, { label: speed, value: '—', text: NEVER }, { label: agent ? 'Bir adımın süresi' : 'İlk kelimeye kadar', value: '—', text: 'Bekleme sürekli uzar.' }, last];
+  if (!usual.settles) return [reach, { label: speed, value: '—', text: NEVER }, { label: agent ? 'Bir adımın süresi' : load.thinking > 0 ? 'Cevabın başlaması' : 'İlk kelimeye kadar', value: '—', text: 'Bekleme sürekli uzar.' }, last];
   const often = `çoğu zaman ${rough(usual.usualTokS * UNIT[s.purpose].each)}`;
   const value = `${fast(usual.tokS, s.purpose)}/sn`;
   if (agent)
@@ -217,12 +235,12 @@ export function limitText(limit: Limit, l: Load, hold: number, purpose: Purpose)
 }
 
 /** Things to know before buying; the most important first. */
-export function notesOf(a: ModelAnswer, v: View, shown: Shown): string[] {
+export function notesOf(s: State, a: ModelAnswer, v: View, shown: Shown): string[] {
   const { card, cards, service, option } = shown;
   const notes: string[] = [];
   if (service && service.fleet.cards < cards) notes.push(`Model ${num(service.fleet.way.tp)} karta bölündüğü için ${num(cards - service.fleet.cards)} kart boşta kalıyor.`);
-  if (card.soldIn > 1) notes.push(`${card.name} tek tek satılmaz: ${num(card.soldIn)} kartlık sunucu olarak alınır (yaklaşık ${usd(costOf(card, card.soldIn, 'buy') as number)}). Kiralarsanız istediğiniz kadar kart alabilirsiniz.`);
-  if (service && card.partial) notes.push('vLLM bu modeli bu kartta çalıştırıyor, ama daha az denenmiş bir yoldan. Satın almadan önce kiralık bir kartta deneyin.');
+  if (card.soldIn > 1 && s.mode !== 'own') notes.push(`${card.name} tek tek satılmaz: ${num(card.soldIn)} kartlık sunucu olarak alınır (yaklaşık ${usd(costOf(card, card.soldIn, 'buy') as number)}). Kiralarsanız istediğiniz kadar kart alabilirsiniz.`);
+  if (service && card.partial) notes.push(`vLLM bu modeli bu kartta çalıştırıyor, ama daha az denenmiş bir yoldan. ${s.mode === 'own' ? 'Güvenmeden önce bir deneme yapın.' : 'Satın almadan önce kiralık bir kartta deneyin.'}`);
   if (service && card.measured && !card.measured.own) notes.push(`${card.name} için yayımlanmış ölçüm yok; süreler aynı kuşaktan ölçülmüş bir karttan, bellek hızı ve işlem gücü oranıyla hesaplandı.`);
   if (service?.fleet.way.small) notes.push('Konuşmalar bellekte yarı boyda (FP8) tutuluyor; başlatma komutuna bunun ayarı eklendi. Cevaplardaki fark çoğu işte görülmez.');
   if (a.model.hostGB > 1) notes.push(`Modelin kelime tabloları kartta değil sunucunun kendi belleğinde durur: her kopya için yaklaşık ${num(a.model.hostGB)} GB boş RAM gerekir.`);
@@ -264,8 +282,11 @@ export function reasonsOf(s: State, v: View, a: ModelAnswer, shown: Shown & { se
   const stays = usual.firstS + load.answer / Math.max(1, usual.usualTokS);
   const step = (n: number) => stepUs(fleet.way.cost, { writing: n, context: load.prompt + load.answer / 2 }) / 1000;
   const reading = usual.settles ? 1 - (usual.tokS * step(Math.min(usual.hold, usual.most))) / 1000 : 0;
-  const copies = num(fleet.copies);
-  const split = fleet.way.tp === 1 ? 'Modelin tamamı bir karta sığıyor; her kart kendi kopyasını çalıştırıyor.' : `Bir kopya ${num(fleet.way.tp)} karta bölünüyor; kartlar her kelimeyi birlikte hesaplıyor.`;
+  const { tp } = fleet.way;
+  const one = fleet.copies === 1;
+  const split = tp > 1 ? `${one ? 'Model' : 'Bir kopya'} ${num(tp)} karta bölünüyor; kartlar her kelimeyi birlikte hesaplıyor.` : `Modelin tamamı bir karta sığıyor${one ? '' : '; her kart kendi kopyasını çalıştırıyor'}.`;
+  const serves = `${one ? (tp > 1 ? `Bu ${num(tp)} kart` : 'Bir kart') : 'Bir kopya'} ${fleet.sure < 1 ? `hesap tutarsa ${rough(fleet.likely / fleet.copies)}` : `rahatça ${rough(fleet.sure / fleet.copies)}`} kişiye bakıyor`;
+  const total = one ? '' : `; ${num(fleet.copies)} kopya, ${num(fleet.cards)} kart ediyor${fleet.servers > 1 ? ` (${num(fleet.servers)} sunucu)` : ''}`;
   return [
     {
       title: 'Önemli olan kişi sayısı değil, aynı anda yazılan cevap sayısı',
@@ -282,11 +303,15 @@ export function reasonsOf(s: State, v: View, a: ModelAnswer, shown: Shown & { se
       title: 'Hız: kart her adımda herkese birer parça yazar',
       text: `Bir adım tek kişi varken ${num(step(1), 1)} milisaniye${usual.settles && usual.most > 1 ? `, ${num(usual.most)} kişi varken ${num(step(usual.most), 1)} milisaniye` : ''} sürüyor.${
         reading > 0.1 ? ` Yoğun anda kart, zamanının yaklaşık ${percent(reading)} kadarını da araya giren yeni istekleri okumaya harcıyor.` : ''
-      } Bu yüzden kalabalıkta herkes biraz yavaşlar: tek başına saniyede ${fast(usual.aloneTokS, s.purpose)} alan kişi${usual.settles ? ` en yoğun anda ${fast(usual.tokS, s.purpose)} alır` : ' kalabalıkta sıraya girer'}. İstenen en düşük hız ${fast(load.tokS, s.purpose)}.`,
+      } ${
+        usual.settles
+          ? `Bu yüzden kalabalıkta herkes biraz yavaşlar: tek başına saniyede ${fast(usual.aloneTokS, s.purpose)} alan kişi en yoğun anda ${fast(usual.tokS, s.purpose)} alır.`
+          : `Tek kişiye saniyede ${fast(usual.aloneTokS, s.purpose)} yazar, ama bu kadar isteğe yetişemez: sonra gelenler sırada bekler.`
+      } İstenen en düşük hız ${fast(load.tokS, s.purpose)}.`,
     },
     {
       title: 'Kaç kart',
-      text: `${split} Bir kopya rahatça ${rough(fleet.sure / fleet.copies)} kişiye bakıyor; ${copies} kopya, ${num(fleet.cards)} kart ediyor${fleet.servers > 1 ? ` (${num(fleet.servers)} sunucu)` : ''}. ${limitText(fleet.limit, load, usual.hold, s.purpose)}`,
+      text: `${split} ${serves}${total}. ${limitText(fleet.limit, load, usual.hold, s.purpose)}`,
     },
     {
       title: s.pace ? 'Kendi ölçümünüz' : 'Neden pay bırakıyoruz',
@@ -336,11 +361,6 @@ export function sceneOf(t: Pick<Traffic, 'each' | 'speed' | 'drowning' | 'copies
 export function modelLine(m: ModelInfo): string {
   const size = m.paramsB >= 1000 ? `${num(m.paramsB / 1000, 2)} trilyon` : `${rough(m.paramsB)} milyar`;
   return [`${size} parametre`, FORMAT[m.format] ?? m.format, m.thinks && 'cevaptan önce düşünür', m.vision && 'görsel de okur'].filter(Boolean).join(' · ');
-}
-
-/** The command that starts one copy. */
-export function commandOf(m: ModelInfo, l: Load, way: { tp: number; small: boolean }): string {
-  return ['vllm serve', m.id, ...(way.tp > 1 ? [`--tensor-parallel-size ${way.tp}`] : []), `--max-model-len ${Math.round(l.longest)}`, ...(way.small ? ['--kv-cache-dtype fp8'] : [])].join(' ');
 }
 
 export const TERMS: [string, string][] = [
