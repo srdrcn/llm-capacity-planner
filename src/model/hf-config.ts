@@ -1,8 +1,7 @@
 import { open } from 'node:fs/promises';
 import { AppError } from '../contract/errors';
-import { groupLayers } from './layers';
-import { round3 } from './layers';
-import type { ModelFactsEx } from './types';
+import { groupLayers, round3, type LayerShape } from './layers';
+import type { KvLayout, ModelFactsEx } from './types';
 import type { LoadShape } from './weights-exact';
 
 type Json = Record<string, unknown>;
@@ -47,11 +46,20 @@ const LAYER_TYPE_KIND: Record<string, LayerKind> = {
   mamba: 'recurrent',
   conv: 'recurrent',
   mlp: 'none',
+  moe: 'none',
 };
+
+/** Nemotron-H writes the stack as letters: Mamba, attention, feed-forward, experts. */
+const HYBRID_KIND: Record<string, LayerKind> = { '*': 'full', M: 'recurrent', '-': 'none', E: 'none' };
+
+const list = (v: unknown): unknown[] | undefined => (Array.isArray(v) ? v : undefined);
+
+/** Layers of the stack: stated, or counted where the kind of each is listed. */
+const layerCount = (c: Json): number | undefined => num(c.num_hidden_layers) ?? num(c.n_layer) ?? num(c.num_layers) ?? list(c.layers_block_type)?.length;
 
 /** Per-layer kind from the many ways transformers configs describe hybrid / SWA stacks. */
 function layerKinds(c: Json, n: number, window: number | undefined): LayerKind[] {
-  const types = Array.isArray(c.layer_types) ? (c.layer_types as unknown[]) : undefined;
+  const types = list(c.layer_types) ?? list(c.layers_block_type);
   const hybrid = str(c.hybrid_override_pattern);
   const period = num(c.attn_layer_period);
   const interval = num(c.full_attention_interval);
@@ -60,7 +68,7 @@ function layerKinds(c: Json, n: number, window: number | undefined): LayerKind[]
   for (let i = 0; i < n; i++) {
     let kind: LayerKind = 'full';
     if (types) kind = LAYER_TYPE_KIND[String(types[i])] ?? 'full';
-    else if (hybrid) kind = ({ '*': 'full', M: 'recurrent', '-': 'none' } as Record<string, LayerKind>)[hybrid[i] ?? '*'] ?? 'full';
+    else if (hybrid) kind = HYBRID_KIND[hybrid[i] ?? '*'] ?? 'full';
     else if (period) kind = i % period === (num(c.attn_layer_offset) ?? 0) ? 'full' : 'recurrent';
     else if (interval) kind = (i + 1) % interval === 0 ? 'full' : 'recurrent';
     else if (window && swaPattern) kind = i % swaPattern < swaPattern - 1 ? 'sliding' : 'full';
@@ -89,6 +97,50 @@ function recurrentState(c: Json, hidden: number): { conv: number; ssm: number } 
   return { ssm: dInner * dState, conv: (dConv - 1) * (dInner + 2 * groups * dState) };
 }
 
+const flagged = (v: unknown, i: number): boolean | undefined => (Array.isArray(v) ? v.includes(i) : undefined);
+
+/** Bytes vLLM's fp8_ds_mla layout gives an entry of `size` values: 656 for 576, 584 for 512 (scales, position values in BF16). */
+const fp8Entry = (size: number) => size + 64 + (size > 512 ? 16 : 8);
+
+/**
+ * Compressed attention (DeepSeek V4): compress_ratios says for each layer how many tokens one cached entry stands for (0:
+ * none are kept). Every layer also keeps the last `sliding_window` tokens plain, and a layer that compresses keeps the
+ * FP32 sums of the group it is filling (two overlapping groups where it searches). V4.1 shares one layer's entries among
+ * several (kv_source_layer_ids) and names the layers with a search key of their own (index_source_layer_ids).
+ */
+function compressedKv(c: Json, ratios: number[], size: number): KvLayout {
+  const one = (g: Omit<LayerShape, 'attn' | 'recurrent' | 'kvHeads' | 'v'>): LayerShape => ({ attn: true, recurrent: false, kvHeads: 1, v: 0, ...(g.k > 0 && !g.bytes ? { fp8: fp8Entry(g.k) } : {}), ...g });
+  const searched = Math.min(...ratios.filter((r) => r > 1));
+  const shapes = ratios.flatMap((ratio, i) => {
+    const out = [one({ k: size, window: num(c.sliding_window) ?? 128 })];
+    if (ratio < 1) return out;
+    const index = (flagged(c.index_source_layer_ids, i) ?? ratio === searched) ? { index: { heads: 1, size: (num(c.index_head_dim) ?? 0) / ratio } } : {};
+    const source = flagged(c.kv_source_layer_ids, i);
+    if (source !== false) out.push(one({ k: size, every: ratio, ...index }));
+    else if ('index' in index) out.push(one({ k: 0, ...index }));
+    if (source === undefined && ratio > 1) {
+      const groups = ratio === searched ? 2 : 1;
+      out.push(one({ k: 2 * size * groups, window: ratio * groups, bytes: 2 * size * groups * 4 }));
+    }
+    return out;
+  });
+  return { groups: groupLayers(shapes), recurrentLayers: 0, recurrentBytesPerSeq: 0, latent: true };
+}
+
+/** The search key a sparse-attention layer caches beside each token: DeepSeek's DSA, Qwen4's and MiniMax M3's. */
+function searchKey(c: Json, i: number): LayerShape['index'] {
+  const types = Array.isArray(c.indexer_types) ? c.indexer_types : undefined;
+  const dsa = num(c.index_head_dim);
+  // A "shared" layer searches with the result of the one before it.
+  if (dsa) return types && types[i] !== 'full' ? undefined : { heads: 1, size: dsa / (c.index_kpool_compress === true ? (num(c.index_kpool) ?? 1) : 1) };
+  const qsa = num(c.indexer_head_dim);
+  if (qsa) return { heads: num(c.indexer_kv_heads) ?? 1, size: qsa / (num(c.indexer_compress_ratio) ?? 1) };
+  const msa = obj(c.sparse_attention_config);
+  const size = num(msa?.sparse_index_dim);
+  if (!size || msa?.use_sparse_attention === false || (Array.isArray(msa?.sparse_attention_freq) && msa.sparse_attention_freq[i] === 0)) return undefined;
+  return { heads: num(msa?.sparse_num_index_heads) ?? 1, size };
+}
+
 const DTYPE_SIZE: Record<string, number> = { float32: 4, float16: 2, bfloat16: 2 };
 
 export interface HfConfigFactsOptions {
@@ -105,11 +157,19 @@ export function chatTemplateOf(tokenizerConfig: unknown, jinja?: string): string
   return jinja;
 }
 
+/**
+ * The language part of a multimodal checkpoint's config.json (Gemma, Qwen-VL and Llava keep it in text_config, Nemotron-VL
+ * and InternVL in llm_config, others in language_config, Qwen-Omni one level down). Undefined when the settings are at the top.
+ */
+export function textConfigOf(raw: unknown): Record<string, unknown> | undefined {
+  const top = obj(raw);
+  return obj(top?.text_config) ?? obj(top?.llm_config) ?? obj(top?.language_config) ?? obj(obj(top?.thinker_config)?.text_config);
+}
+
 /** Facts for a safetensors checkpoint from its config.json (vLLM path). */
 export function factsFromHfConfig(raw: unknown, opts: HfConfigFactsOptions = {}): ModelFactsEx {
   const top = obj(raw) ?? {};
-  // Multimodal checkpoints (Gemma 3/4, Qwen-VL, Llava…) keep the LLM shape in text_config.
-  const c: Json = { ...top, ...(obj(top.text_config) ?? {}) };
+  const c: Json = { ...top, ...textConfigOf(top) };
   const facts: ModelFactsEx = {};
   const set = <K extends keyof ModelFactsEx>(k: K, v: ModelFactsEx[K] | undefined) => {
     if (v !== undefined) facts[k] = v;
@@ -125,7 +185,7 @@ export function factsFromHfConfig(raw: unknown, opts: HfConfigFactsOptions = {})
 
   const hidden = num(c.hidden_size) ?? num(c.n_embd) ?? num(c.d_model);
   const heads = num(c.num_attention_heads) ?? num(c.n_head);
-  const layers = num(c.num_hidden_layers) ?? num(c.n_layer) ?? num(c.num_layers);
+  const layers = layerCount(c);
   const kvHeadsRaw = num(c.num_key_value_heads) ?? num(c.num_attention_groups) ?? num(c.multi_query_group_num) ?? heads;
   const headDim = num(c.head_dim) ?? (hidden && heads ? Math.floor(hidden / heads) : undefined);
   set('embeddingLength', hidden);
@@ -157,14 +217,18 @@ export function factsFromHfConfig(raw: unknown, opts: HfConfigFactsOptions = {})
   if (layers) {
     const window = c.use_sliding_window === false ? undefined : (num(c.sliding_window) ?? num(c.attention_chunk_size));
     const kinds = layerKinds(c, layers, window);
-    const shapes = kinds.map((kind) => ({
-      attn: kind === 'full' || kind === 'sliding',
-      kvHeads: (kind === 'full' ? globalKvHeads : undefined) ?? kvHeads ?? 8,
-      k: (kind === 'full' ? globalHeadDim : undefined) ?? keyLength ?? 128,
-      v: (kind === 'full' ? globalHeadDim : undefined) ?? valueLength ?? 128,
-      window: kind === 'sliding' ? window : undefined,
-      recurrent: kind === 'recurrent',
-    }));
+    const shapes = kinds.map((kind, i): LayerShape => {
+      const index = kind === 'full' ? searchKey(c, i) : undefined;
+      return {
+        attn: kind === 'full' || kind === 'sliding',
+        kvHeads: (kind === 'full' ? globalKvHeads : undefined) ?? kvHeads ?? 8,
+        k: (kind === 'full' ? globalHeadDim : undefined) ?? keyLength ?? 128,
+        v: (kind === 'full' ? globalHeadDim : undefined) ?? valueLength ?? 128,
+        ...(kind === 'sliding' && window ? { window } : {}),
+        ...(index ? { index, ...(lora ? { fp8: fp8Entry(keyLength as number) } : {}) } : {}),
+        recurrent: kind === 'recurrent',
+      };
+    });
     const recurrentLayers = kinds.filter((k) => k === 'recurrent').length;
     const swaLayers = shapes.filter((s) => s.attn && s.window !== undefined).length;
     const attnLayers = shapes.filter((s) => s.attn).length;
@@ -172,13 +236,15 @@ export function factsFromHfConfig(raw: unknown, opts: HfConfigFactsOptions = {})
     // vLLM keeps the convolution state in the model dtype and the SSM state in mamba_ssm_dtype when the config sets it.
     const modelBytes = DTYPE_SIZE[str(c.torch_dtype) ?? str(c.dtype) ?? ''] ?? 2;
     const ssmBytes = DTYPE_SIZE[str(c.mamba_ssm_dtype) ?? str(c.mamba_ssm_cache_dtype) ?? ''] ?? modelBytes;
-    facts.kv = {
-      groups: groupLayers(shapes),
-      recurrentLayers,
-      recurrentBytesPerSeq: recurrentLayers > 0 ? recurrentLayers * (state.conv + state.ssm) * 4 : 0,
-      ...(recurrentLayers > 0 ? { recurrentState: { convElems: state.conv, ssmElems: state.ssm, convBytes: modelBytes, ssmBytes } } : {}),
-      ...(lora ? { latent: true } : {}),
-    };
+    facts.kv = Array.isArray(c.compress_ratios)
+      ? compressedKv(c, c.compress_ratios.slice(0, layers).map(Number), keyLength ?? 512)
+      : {
+          groups: groupLayers(shapes),
+          recurrentLayers,
+          recurrentBytesPerSeq: recurrentLayers > 0 ? recurrentLayers * (state.conv + state.ssm) * 4 : 0,
+          ...(recurrentLayers > 0 ? { recurrentState: { convElems: state.conv, ssmElems: state.ssm, convBytes: modelBytes, ssmBytes } } : {}),
+          ...(lora ? { latent: true } : {}),
+        };
     if (swaLayers > 0) {
       set('slidingWindow', window);
       set('slidingWindowLayers', swaLayers);
@@ -212,11 +278,11 @@ function ropeCaches(c: Json, heads: number | undefined): LoadShape['rope'] {
 /** What vLLM's loading rules need from config.json (weights-exact.ts). */
 export function loadShapeFromHfConfig(raw: unknown): LoadShape {
   const top = obj(raw) ?? {};
-  const c: Json = { ...top, ...(obj(top.text_config) ?? {}) };
+  const c: Json = { ...top, ...textConfigOf(top) };
   const heads = num(c.num_attention_heads) ?? num(c.n_head);
   const lora = num(c.kv_lora_rank);
   const shape: LoadShape = {
-    layers: num(c.num_hidden_layers) ?? num(c.n_layer) ?? num(c.num_layers) ?? 0,
+    layers: layerCount(c) ?? 0,
     mtpLayers: num(c.num_nextn_predict_layers) ?? 0,
     // transformers' default is tied embeddings; most configs say it explicitly.
     tiedEmbeddings: (c.tie_word_embeddings ?? top.tie_word_embeddings) !== false,

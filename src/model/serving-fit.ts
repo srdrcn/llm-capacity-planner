@@ -20,7 +20,7 @@
  *    a reserve that grows with the chunked-prefill size, the CUDA graph batch and TP.
  */
 import type { KvLayout, ModelFactsEx } from './types';
-import { kvHeadsPerGpu, vllmKvPlan } from './vllm-kv';
+import { tokenBytes, vllmKvPlan } from './vllm-kv';
 
 export { kvHeadsPerGpu } from './vllm-kv';
 
@@ -82,8 +82,7 @@ export function servingKvBytesPerSeq(layout: KvLayout, len: number, elem: number
   let total = 0;
   for (const g of layout.groups) {
     const blocks = g.window ? Math.ceil(Math.min(len, g.window + (opts.swaSlack ?? 0)) / block) + (opts.swaSlack ? 1 : 0) : Math.ceil(len / block);
-    const heads = layout.latent ? g.kvHeads : kvHeadsPerGpu(g.kvHeads, tp);
-    total += g.layers * heads * (g.keyLength + g.valueLength) * blocks * block * elem;
+    total += g.layers * tokenBytes(g, elem, tp, layout.latent) * blocks * block;
   }
   return total + layout.recurrentBytesPerSeq / tp;
 }

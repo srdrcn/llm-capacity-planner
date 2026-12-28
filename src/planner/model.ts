@@ -2,10 +2,13 @@
  * A checkpoint as the planner sees it: its weight format and family, what tensor parallelism needs from
  * config.json, the speed profile, and how well its weight bytes are verified (weights-verification.ts).
  */
+import { textConfigOf } from '../model/hf-config';
 import { kvLayoutOf } from '../model/kv';
 import type { ModelFactsEx } from '../model/types';
 import type { LoadShape, TensorInfo } from '../model/weights-exact';
+import type { SpeedShape } from '../kernels/cost';
 import type { ParallelShape } from './hardware';
+import { matricesOf } from './matrices';
 import { modelProfile } from './model-profile';
 import type { PlannerModel } from './plan';
 import { verificationOf, type ModelFamily } from './weights-verification';
@@ -50,7 +53,7 @@ export function modelFamily(facts: ModelFactsEx, shape: LoadShape, tensors: read
 /** What tensor parallelism and the format checks need from config.json. */
 export function parallelShapeFrom(config: unknown, facts: ModelFactsEx, shape: LoadShape, weights: ParallelShape['weights']): ParallelShape {
   const top = obj(config) ?? {};
-  const c: Json = { ...top, ...(obj(top.text_config) ?? {}) };
+  const c: Json = { ...top, ...textConfigOf(top) };
   const q = obj(c.quantization_config) ?? obj(top.quantization_config);
   const block = Array.isArray(q?.weight_block_size) ? num(q.weight_block_size[0]) : undefined;
   const out: ParallelShape = {
@@ -72,16 +75,43 @@ export function parallelShapeFrom(config: unknown, facts: ModelFactsEx, shape: L
   return out;
 }
 
+/** What the time of a step depends on (kernels/cost.ts), from config.json and the tensors. */
+export function speedShapeOf(config: unknown, m: Pick<PlannerModel, 'facts' | 'layout' | 'shape' | 'tensors' | 'profile' | 'parallel'>): SpeedShape {
+  const top = obj(config) ?? {};
+  const text = textConfigOf(top) ?? top;
+  const names = [top.architectures, text.architectures].flatMap((a) => (Array.isArray(a) ? a.filter((n) => typeof n === 'string') : []));
+  const block = (obj(text.quantization_config) ?? obj(top.quantization_config))?.weight_block_size;
+  const out: SpeedShape = {
+    layers: m.shape.layers,
+    hidden: m.profile.hidden,
+    heads: m.parallel.heads,
+    inner: m.facts.feedForwardLength ?? 0,
+    matrices: matricesOf(m.tensors, m.shape, { hidden: m.profile.hidden, ...(m.facts.vocabSize ? { vocab: m.facts.vocabSize } : {}), experts: m.profile.experts, perToken: m.profile.expertsPerToken }),
+    kv: m.layout,
+    architectures: [...new Set(names)],
+  };
+  if (Array.isArray(text.compress_ratios)) {
+    const ratios: Record<number, number> = {};
+    for (const r of text.compress_ratios.slice(0, m.shape.layers).map(Number)) ratios[r] = (ratios[r] ?? 0) + 1;
+    out.ratios = ratios;
+  }
+  const topk = sparseTopkOf(config);
+  if (topk) out.topk = topk;
+  if (m.parallel.linearValueHeads) out.linearHeads = m.parallel.linearValueHeads;
+  if (Array.isArray(block)) out.fp8 = block.every((n) => Number(n) > 1) ? 'block' : 'mx';
+  return out;
+}
+
 /** DeepSeek's sparse attention: each query attends to index_topk keys chosen by an indexer. */
 export function sparseTopkOf(config: unknown): number | undefined {
   const top = obj(config) ?? {};
-  return num(obj(top.text_config)?.index_topk) ?? num(top.index_topk);
+  return num(textConfigOf(top)?.index_topk) ?? num(top.index_topk);
 }
 
 /** The sparse-attention indexer scores every earlier key: index_n_heads × index_head_dim per layer. */
 export function indexerDimsOf(config: unknown): number | undefined {
   const top = obj(config) ?? {};
-  const c: Json = { ...top, ...(obj(top.text_config) ?? {}) };
+  const c: Json = { ...top, ...textConfigOf(top) };
   const heads = num(c.index_n_heads);
   const dim = num(c.index_head_dim);
   return heads && dim ? heads * dim : undefined;

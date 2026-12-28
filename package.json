@@ -63,6 +63,7 @@
     "sync:compat": "node scripts/sync/compat.mjs"
   },
   "dependencies": {
+    "hyparquet": "^1.35.3",
     "zod": "^4.6.5"
   },
   "devDependencies": {

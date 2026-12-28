@@ -72,7 +72,7 @@ export interface WeightsOptions {
   pp?: number;
 }
 
-export type TensorRole = 'mtp' | 'vision' | 'vocab' | 'replicated' | 'kv' | 'qkv' | 'split';
+export type TensorRole = 'mtp' | 'host' | 'vision' | 'vocab' | 'replicated' | 'kv' | 'qkv' | 'split';
 
 export interface WeightsPerGpu {
   /** Bytes the most loaded GPU holds (with tensor parallel alone every GPU holds the same). */
@@ -93,6 +93,8 @@ export interface WeightsPerGpu {
   mlaAbsorbedBytes: { min: number; max: number };
   /** Every tensor of the checkpoint files. */
   checkpointBytes: number;
+  /** Lookup tables of word groups (Engram, Qwen's PLE), which vLLM keeps in the server's own memory: all of them together. */
+  hostBytes: number;
   /** Not loaded: MTP layers, and the vision tower with textOnly. */
   skippedBytes: { mtp: number; vision: number };
   tensors: number;
@@ -101,6 +103,8 @@ export interface WeightsPerGpu {
 }
 
 const LAYER_RE = /(?:^|\.)layers\.(\d+)\./;
+/** The tables vLLM loads into the server's memory by default (its EngramConfig.cpu_offload): DeepSeek V4.1, Hy4 Flash, Qwen4. */
+export const HOST_RE = /\.ngram_embedding\.|(^|\.)engram(_layer)?\.(embed|multi_head_embedding)\./;
 const VISION_RE = /(^|\.)(vision_tower|vision_model|visual|vision_encoder|multi_modal_projector|mm_projector|vision_embed|image_newline|audio_tower|audio_model|embed_vision|embed_audio|vision)\./;
 const VOCAB_RE = /((^|\.)(embed_tokens|lm_head|wte|word_embeddings|tok_embeddings)|^output)\.weight$/;
 const NORM_RE = /(norm\d*|ln_\w*|ln\d*)\.(weight|bias)$/i;
@@ -117,6 +121,7 @@ export function tensorRole(name: string, shape: LoadShape): TensorRole {
   if (/^(model\.)?mtp\./.test(name) || name.includes('.mtp.')) return 'mtp';
   const layer = LAYER_RE.exec(name);
   if (layer && shape.mtpLayers > 0 && Number(layer[1]) >= shape.layers && !VISION_RE.test(name)) return 'mtp';
+  if (HOST_RE.test(name)) return 'host';
   if (VISION_RE.test(name)) return 'vision';
   if (VOCAB_RE.test(name)) return 'vocab';
   if (NORM_RE.test(name) || ROW_BIAS_RE.test(name) || REPLICATED_RE.test(name)) return 'replicated';
@@ -210,6 +215,7 @@ export function weightsPerGpu(tensors: readonly TensorInfo[], shape: LoadShape, 
     ropeBytes: 0,
     mlaAbsorbedBytes: { min: 0, max: 0 },
     checkpointBytes: 0,
+    hostBytes: 0,
     skippedBytes: { mtp: 0, vision: 0 },
     tensors: tensors.length,
     unknownDtypes: [...placement.unknownDtypes],
@@ -229,6 +235,9 @@ export function weightsPerGpu(tensors: readonly TensorInfo[], shape: LoadShape, 
     switch (role) {
       case 'mtp':
         out.skippedBytes.mtp += bytes;
+        continue;
+      case 'host':
+        out.hostBytes += bytes;
         continue;
       case 'vision': {
         // The towers use the same parallel layers: split, with their norms replicated.

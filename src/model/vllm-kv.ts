@@ -15,13 +15,21 @@
  * Checked on an RTX 5090 (Qwen3.8-27B-NVFP4, 16 attention + 48 gated-delta layers): the five
  * "X GiB KV cache is needed" errors and "Maximum concurrency … 10.00x" come out exactly.
  */
-import type { KvLayout } from './types';
+import type { AttentionGroup, KvLayout } from './types';
 
 /** KV head count on one GPU: tensor parallelism splits the heads, replicating them when there are fewer than GPUs. */
 export function kvHeadsPerGpu(kvHeads: number, tp: number): number {
   return Math.max(1, Math.floor(kvHeads / tp));
 }
 
+/** Bytes one token takes in one layer of the group on one GPU, at `elem` bytes per value. */
+export function tokenBytes(g: AttentionGroup, elem: number, tp: number, latent = false): number {
+  if (g.bytes) return g.bytes;
+  const heads = latent ? g.kvHeads : kvHeadsPerGpu(g.kvHeads, tp);
+  const index = g.index ? kvHeadsPerGpu(g.index.heads, tp) * g.index.size * 2 : 0;
+  const entry = elem === 1 && g.fp8 ? g.fp8 : (g.keyLength + g.valueLength) * elem;
+  return (heads * entry) / (g.every ?? 1) + index;
+}
 
 export const VLLM_BASE_BLOCK = 16;
 
@@ -69,8 +77,7 @@ const alignUp = (a: number, b: number) => cdiv(a, b) * b;
 export function vllmKvPlan(layout: KvLayout, opts: VllmKvOptions): VllmKvPlan | undefined {
   const buckets: Bucket[] = [];
   for (const g of layout.groups) {
-    const heads = layout.latent ? g.kvHeads : kvHeadsPerGpu(g.kvHeads, opts.tp);
-    const perToken = heads * (g.keyLength + g.valueLength) * opts.elem;
+    const perToken = tokenBytes(g, opts.elem, opts.tp, layout.latent);
     const kind = g.window ? 'window' : 'full';
     const same = buckets.find((b) => b.kind === kind && b.perToken === perToken && b.window === g.window);
     if (same) same.layers += g.layers;

@@ -28,6 +28,9 @@ describe('tensorParams', () => {
     expect(tensorParams(t('a.weight_packed', 'U8', [4, 8]))).toBe(64);
     expect(tensorParams(t('a.gate_up_proj_blocks', 'U8', [4, 8]))).toBe(64);
     expect(tensorParams(t('a.blocks', 'I8', [4, 8]))).toBe(64);
+    expect(tensorParams(t('a.weight_packed', 'I32', [4, 8]))).toBe(256);
+    // DeepSeek V4: I8 with an E8M0 scale is MXFP4.
+    expect(tensorParams(t('a.weight', 'I8', [4, 8]), true)).toBe(64);
   });
 });
 

@@ -125,11 +125,19 @@ export function toHubModel(raw: Record<string, unknown>): HubModel {
   return model;
 }
 
+/** Python writes Infinity and NaN into a config.json as they are, which JSON does not know. */
+const BARE_NUMBER_RE = /(?<=[[:,\s])(?:-?Infinity|NaN)(?=\s*[,\]}])/g;
+
 async function readJson(res: Response): Promise<unknown> {
+  const text = await res.text();
   try {
-    return await res.json();
+    return JSON.parse(text);
   } catch (e) {
-    throw new AppError('NETWORK', `Hugging Face sent invalid JSON: ${errorMessage(e)}`, { cause: e });
+    try {
+      return JSON.parse(text.replace(BARE_NUMBER_RE, 'null'));
+    } catch {
+      throw new AppError('NETWORK', `Hugging Face sent invalid JSON: ${errorMessage(e)}`, { cause: e });
+    }
   }
 }
 

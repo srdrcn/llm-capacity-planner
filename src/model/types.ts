@@ -6,6 +6,14 @@ export interface AttentionGroup {
   valueLength: number;
   /** Sliding-window size in tokens; undefined = full attention. */
   window?: number;
+  /** Tokens one cached entry stands for (DeepSeek V4's compressed attention); 1 when left out. */
+  every?: number;
+  /** What a sparse-attention layer caches beside each token to search by, always BF16: key heads and their size per token. */
+  index?: { heads: number; size: number };
+  /** Bytes of one entry in the FP8 cache when it is more than a byte per value (DeepSeek's sparse attention: scales and plain position values). */
+  fp8?: number;
+  /** Bytes per token of an entry with a format of its own (a compressor's FP32 sums), whatever the cache's type. */
+  bytes?: number;
 }
 
 /**

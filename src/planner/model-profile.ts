@@ -4,8 +4,8 @@
  * (active parameters), the attention cost per layer and the KV bytes read per token.
  */
 import type { KvLayout, ModelFactsEx } from '../model/types';
-import { kvHeadsPerGpu } from '../model/vllm-kv';
-import { tensorBytes, tensorRole, type LoadShape, type TensorInfo } from '../model/weights-exact';
+import { tokenBytes } from '../model/vllm-kv';
+import { HOST_RE, tensorBytes, tensorRole, type LoadShape, type TensorInfo } from '../model/weights-exact';
 
 export interface ModelProfile {
   layers: number;
@@ -34,18 +34,18 @@ const EXPERT_RE = /\.experts\.(\d+\.)?/;
 const SHARED_RE = /shared_expert/;
 /** The input embedding: a decode step looks one row per token up. */
 const EMBED_RE = /embed_tokens|wte|word_embeddings|tok_embeddings/;
-/** n-gram tables (DeepSeek V4.1 Engram, Qwen PLE): tens of GB of which a token looks a few rows up. */
-const NGRAM_RE = /\.ngram_embedding\.|\.engram\.embed\./;
 
 /**
  * Parameters a weight tensor holds: packed 4-bit formats store two values per byte (NVFP4 / MXFP4 U8
- * weights and blocks) or eight per int32 (AWQ / GPTQ qweight).
+ * weights and blocks) or eight per int32 (AWQ / GPTQ qweight, compressed-tensors weight_packed).
+ * `mxScaled`: the tensor has a shared-exponent (E8M0) scale beside it.
  */
-export function tensorParams(t: TensorInfo): number {
+export function tensorParams(t: TensorInfo, mxScaled = false): number {
   const n = t.shape.reduce((a, b) => a * b, 1);
-  if (t.dtype === 'I32' && /qweight$/.test(t.name)) return 8 * n;
-  // U8 weights are packed FP4 (NVFP4, MXFP4); I8 ones are int8 (W8A8) unless stored as MXFP4 blocks.
-  if ((t.dtype === 'U8' && /(weight|weight_packed|blocks)$/.test(t.name)) || (t.dtype === 'I8' && /blocks$/.test(t.name))) return 2 * n;
+  if (t.dtype === 'I32' && /(qweight|weight_packed)$/.test(t.name)) return 8 * n;
+  // U8 weights are packed FP4 (NVFP4, MXFP4); I8 ones are int8 (W8A8) unless stored as MXFP4 (blocks, or with an E8M0
+  // scale as in DeepSeek V4).
+  if ((t.dtype === 'U8' && /(weight|weight_packed|blocks)$/.test(t.name)) || (t.dtype === 'I8' && (mxScaled || /blocks$/.test(t.name)))) return 2 * n;
   return n;
 }
 
@@ -58,6 +58,7 @@ export function modelProfile(tensors: readonly TensorInfo[], shape: LoadShape, f
   let totalParams = 0;
   let headParams = 0;
   let embedParams = 0;
+  const mxScaled = new Set(tensors.flatMap((t) => (t.dtype === 'F8_E8M0' ? [t.name.replace(/\.(weight_)?scale$/, '.weight')] : [])));
   for (const t of tensors) {
     const role = tensorRole(t.name, shape);
     if (role === 'mtp' || role === 'vision') continue;
@@ -67,7 +68,7 @@ export function modelProfile(tensors: readonly TensorInfo[], shape: LoadShape, f
     // Scales and zero points are bytes to read, not parameters. Fused experts may have no ".weight" in their name
     // ("mlp.experts.down_proj").
     const isWeight = (fused || /(weight|weight_packed|qweight|blocks)$/.test(t.name)) && !/scale|zero/.test(t.name);
-    const params = isWeight ? tensorParams(t) : 0;
+    const params = isWeight ? tensorParams(t, mxScaled.has(t.name)) : 0;
     totalParams += params;
     const routed = (EXPERT_RE.test(t.name) || fused) && !SHARED_RE.test(t.name);
     if (routed) {
@@ -78,7 +79,7 @@ export function modelProfile(tensors: readonly TensorInfo[], shape: LoadShape, f
       if (embed) embedParams += params;
       // A lookup table is neither read whole by a decode step nor multiplied (a tied input embedding is both, as the
       // LM head).
-      if (NGRAM_RE.test(t.name) || (embed && !shape.tiedEmbeddings)) continue;
+      if (HOST_RE.test(t.name) || (embed && !shape.tiedEmbeddings)) continue;
       denseBytes += bytes;
       if (/(^|\.)(lm_head|embed_out)\.weight$|^output\.weight$/.test(t.name)) headParams += params;
       activeParams += params;
@@ -124,8 +125,7 @@ export function distinctExperts(experts: number, perToken: number, batch: number
 export function kvReadBytes(layout: KvLayout, elem: number, tp: number, context: number, sparseTopk = Number.POSITIVE_INFINITY): number {
   let bytes = 0;
   for (const g of layout.groups) {
-    const heads = layout.latent ? g.kvHeads : kvHeadsPerGpu(g.kvHeads, tp);
-    bytes += g.layers * heads * (g.keyLength + g.valueLength) * elem * Math.min(context, g.window ?? Number.POSITIVE_INFINITY, sparseTopk);
+    bytes += g.layers * tokenBytes(g, elem, tp, layout.latent) * Math.min(context, g.window ?? Number.POSITIVE_INFINITY, sparseTopk);
   }
   return bytes;
 }

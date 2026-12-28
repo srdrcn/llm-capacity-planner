@@ -3,9 +3,11 @@
  *
  *  - which cards exist, their memory, CUDA generation, FP32 TFLOPS, power and list price: the table of the open
  *    @huggingface/tasks package, as the npm mirrors serve it (updated every few days);
- *  - memory bandwidth, tensor TFLOPS and NVLink: Epoch AI's machine-learning hardware table (CC BY).
+ *  - memory bandwidth, tensor TFLOPS and NVLink: Epoch AI's machine-learning hardware table (CC BY);
+ *  - the memory bandwidth of cards that table does not have (GeForce and most workstation ones): Wikipedia's list of
+ *    NVIDIA's cards (CC BY-SA).
  *
- * What neither publishes follows from the chip by rule, always on the careful side (comments below). A card without a
+ * What none publishes follows from the chip by rule, always on the careful side (comments below). A card without a
  * known bandwidth has no speed estimate and is not offered.
  */
 import type { Gpu } from '../planner/hardware';
@@ -16,6 +18,10 @@ export const SKU_URLS = [
   'https://unpkg.com/@huggingface/tasks/dist/commonjs/hardware-nvidia.js',
 ] as const;
 export const SPECS_URL = 'https://epoch.ai/data/ml_hardware.csv';
+export const MORE_SPECS_URL = 'https://en.wikipedia.org/wiki/List_of_Nvidia_graphics_processing_units';
+
+/** The least memory a language model is sized for, GB. */
+const LEAST_GB = 24;
 
 /** A card as sized and priced here. */
 export interface Card {
@@ -47,7 +53,8 @@ export function parseSkus(source: string): Sku[] {
     const body = m[3] as string;
     const num = (key: string) => Number((new RegExp(`\\b${key}: ([\\d._]+)`).exec(body)?.[1] ?? '').replace(/_/g, ''));
     const memory = (/\bmemory: \[([^\]]*)\]/.exec(body)?.[1] ?? '').split(',').map(Number);
-    const sku = { name: (m[1] ?? m[2]) as string, memoryGB: Math.max(...memory), cc: num('computeCapability'), tflops: num('tflops'), priceUsd: num('msrp'), powerW: num('power'), year: num('releaseYear') };
+    // Sold in several sizes, the first one has the price given.
+    const sku = { name: (m[1] ?? m[2]) as string, memoryGB: memory.find((gb) => gb >= LEAST_GB) ?? Math.max(...memory), cc: num('computeCapability'), tflops: num('tflops'), priceUsd: num('msrp'), powerW: num('power'), year: num('releaseYear') };
     if (sku.memoryGB > 0 && sku.cc > 0 && sku.tflops > 0 && sku.priceUsd > 0) out.push(sku);
   }
   return out;
@@ -97,6 +104,48 @@ export function parseSpecs(csv: string): Spec[] {
     set('fp4', of('FP4 performance (FLOP/s)', 1e12));
     set('linkGBs', of('Intranode bandwidth (byte/s)', 1e9));
     out.push(spec);
+  }
+  return out;
+}
+
+/** The cells of an HTML table as text, row by row: one that spans rows or columns stands in each of them. */
+function gridOf(table: string): { head: boolean; cells: string[] }[] {
+  const rows = table.split(/<tr\b/).slice(1);
+  const grid: string[][] = rows.map(() => []);
+  rows.forEach((row, y) => {
+    let x = 0;
+    for (const m of row.matchAll(/<t[hd]\b((?:"[^"]*"|'[^']*'|[^>"'])*)>(.*?)<\/t[hd]>/gs)) {
+      const span = (of: string) => Number(new RegExp(`${of}span="?(\\d+)`).exec(m[1] as string)?.[1] ?? 1);
+      const text = (m[2] as string)
+        .replace(/<(sup|style)\b.*?<\/\1>/gs, '')
+        .replace(/<(?:"[^"]*"|'[^']*'|[^>"'])*>/g, ' ')
+        .replace(/&#160;|&nbsp;|\s+/g, ' ')
+        .trim();
+      while (grid[y]?.[x] !== undefined) x++;
+      for (let dy = 0; dy < span('row'); dy++) for (let dx = 0; dx < span('col'); dx++) if (grid[y + dy]) (grid[y + dy] as string[])[x + dx] = text;
+      x += span('col');
+    }
+  });
+  return grid.map((cells, y) => ({ head: !/<td\b/.test(rows[y] as string), cells }));
+}
+
+const numbers = (text: string) => (text.replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(\.\d+)?/g) ?? []).map(Number);
+
+/** Names, sizes and bandwidths of the tables of the page: the columns are found by their headings. */
+export function parseTables(html: string): Spec[] {
+  const out: Spec[] = [];
+  for (const part of html.split('<table').slice(1)) {
+    const table = part.slice(0, part.indexOf('</table>'));
+    if (!table.includes('andwidth')) continue;
+    const grid = gridOf(table);
+    const column = (heading: RegExp) => Math.max(...grid.filter((r) => r.head).map((r) => r.cells.findIndex((c) => heading.test(c))));
+    const [name, size, bandwidth] = [column(/^model/i), column(/^size \( gi?b \)/i), column(/^bandwidth \( gb\/s \)/i)];
+    if (name < 0 || size < 0 || bandwidth < 0) continue;
+    for (const { head, cells } of grid) {
+      const [gbs] = numbers(cells[bandwidth] ?? '');
+      if (head || !gbs) continue;
+      for (const memoryGB of numbers(cells[size] ?? '')) out.push({ tokens: tokens(cells[name] ?? ''), memoryGB, bandwidthGBs: gbs });
+    }
   }
   return out;
 }
@@ -194,26 +243,30 @@ function toCard(sku: Sku, specs: readonly Spec[], bandwidthGBs: number, segment:
   };
 }
 
-/** Joins the two tables (module comment), largest memory first. */
-export function joinCards(skuSource: string, specsCsv: string): Card[] {
+/** A card a language model is sized for: the engines need compute capability 8.0 or later; 12.1 (DGX Spark) is a whole computer. */
+const isSized = (sku: Sku) => segmentOf(sku.name) !== undefined && sku.cc >= 8 && sku.cc <= 12 && sku.memoryGB >= LEAST_GB;
+
+/** Joins the tables (module comment), largest memory first. */
+export function joinCards(skuSource: string, specsCsv: string, more: readonly Spec[] = []): Card[] {
   const skus = parseSkus(skuSource);
   const specs = parseSpecs(specsCsv);
-  const known = skus.map((sku) => ({ sku, bandwidth: specOf(sku, specs)?.bandwidthGBs }));
+  const known = skus.map((sku) => ({ sku, bandwidth: (specOf(sku, specs) ?? specOf(sku, more))?.bandwidthGBs }));
   const out: Card[] = [];
   for (const { sku, bandwidth } of known) {
-    const segment = segmentOf(sku.name);
-    // The engines need compute capability 8.0 or later for these models; 12.1 (DGX Spark) is a whole computer.
-    if (!segment || sku.cc < 8 || sku.cc > 12 || sku.memoryGB < 24) continue;
-    // A product missing from the second table takes the bandwidth of its twin: same generation, same memory and the
+    if (!isSized(sku)) continue;
+    // A product missing from the other tables takes the bandwidth of its twin: same generation, same memory and the
     // same number of cores (FP32 within 5 %), as the L40S and the L40; the lowest one when there are several.
     const twins = known.filter((o) => o.bandwidth !== undefined && o.sku.cc === sku.cc && o.sku.memoryGB === sku.memoryGB && Math.abs(o.sku.tflops / sku.tflops - 1) < 0.05).map((o) => o.bandwidth as number);
     const gbs = bandwidth ?? (twins.length ? Math.min(...twins) : undefined);
-    if (gbs !== undefined) out.push(toCard(sku, specs, gbs, segment));
+    if (gbs !== undefined) out.push(toCard(sku, specs, gbs, segmentOf(sku.name) as Segment));
   }
   return out.sort((a, b) => b.gpu.nominalGB - a.gpu.nominalGB || b.priceUsd - a.priceUsd);
 }
 
-/** Reads both tables; throws when either cannot be read or no longer has the expected form. */
+/**
+ * Reads the tables; throws when one of the first two cannot be read or no longer has the expected form. The third is
+ * asked only for the cards the second leaves without a bandwidth; when it does not answer, they are not offered.
+ */
 export async function liveCards(get: typeof fetch): Promise<Card[]> {
   const text = async (url: string) => {
     const res = await get(url);
@@ -221,7 +274,9 @@ export async function liveCards(get: typeof fetch): Promise<Card[]> {
     return res.text();
   };
   const [skus, specs] = await Promise.all([text(SKU_URLS[0]).catch(() => text(SKU_URLS[1])), text(SPECS_URL)]);
-  const cards = joinCards(skus, specs);
+  const known = parseSpecs(specs);
+  const missing = parseSkus(skus).some((sku) => isSized(sku) && !specOf(sku, known));
+  const cards = joinCards(skus, specs, missing ? await text(MORE_SPECS_URL).then(parseTables, () => []) : []);
   if (!cards.some((c) => c.proposed)) throw new Error('the GPU tables changed form: no card could be read');
   return cards;
 }
