@@ -142,7 +142,7 @@ Calibrated on public benchmarks and on measured runs on a reference GPU, where t
 
 How each number is derived, and the measured error of every point: [docs/METHODOLOGY.md](docs/METHODOLOGY.md) and [its validation appendix](docs/appendix-c-validation.md).
 
-**Tested:** 1,768 tests — unit, end-to-end on the real command and on the web page in a browser, pairwise option combinations, invariants, golden outputs, accuracy regression, README images — with 100 % line and branch coverage (`npm run validate`), on Windows and on Linux (Node 22).
+**Tested:** 1,770 tests — unit, end-to-end on the real command and on the web page in a browser, pairwise option combinations, invariants, golden outputs, accuracy regression, README images — with 100 % line and branch coverage (`npm run validate`), on Windows and on Linux (Node 22).
 
 ## Examples
 

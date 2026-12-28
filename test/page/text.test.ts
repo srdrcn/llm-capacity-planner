@@ -424,7 +424,7 @@ describe('no text is ever broken', () => {
     for (const t of texts([PROBLEM, PURPOSE, VERDICT, NO_USAGE, TERMS])) expect(t).not.toMatch(BROKEN);
   });
 
-  it('whatever is chosen', () => {
+  it.each<Sample>(['gpt-oss-120b', 'qwen3.5-9b', 'glm-5'])('whatever is chosen for %s', (sample) => {
     // Four cards of each sample: one with a link, one without, one that is too small, and one never proposed.
     const few = (a: ModelAnswer): ModelAnswer => ({ ...a, cards: a.cards.filter((c) => ['B200', 'H100', 'L40S', 'RTX 3090'].includes(c.name)) });
     const state = fc.record({
@@ -442,7 +442,7 @@ describe('no text is ever broken', () => {
     });
     const defined = (o: object) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<State>;
     fc.assert(
-      fc.property(state, fc.constantFrom<Sample>('gpt-oss-120b', 'qwen3.5-9b', 'glm-5'), (over, sample) => {
+      fc.property(state, (over) => {
         const s = said(defined(over), sample, few);
         const out: unknown[] = [headlineOf(s.state, s.view)];
         if (s.shown) {
@@ -452,7 +452,7 @@ describe('no text is ever broken', () => {
         }
         for (const t of texts(out)) expect(t).not.toMatch(BROKEN);
       }),
-      { numRuns: 60 },
+      { numRuns: 20 },
     );
   });
 });

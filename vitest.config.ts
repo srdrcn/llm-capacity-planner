@@ -13,6 +13,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['test/**/*.test.ts'],
+    // The pack of the catalog models, once for all of them.
+    globalSetup: ['test/helpers/pack.ts'],
     testTimeout: 30_000,
     // Dates in reports are written in local time: the same zone on every machine (a Linux container runs in UTC).
     env: { TZ: 'UTC' },

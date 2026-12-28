@@ -48,7 +48,7 @@ export interface Tab {
   press(key: string): Promise<void>;
   /** Chooses a file in a field for files. */
   choose(selector: string, file: string): Promise<void>;
-  /** The size of the window, and what the visitor's system asks for. */
+  /** The size of the window, and what the visitor's system asks for: a light page that moves, where nothing else is said. */
   as(width: number, height: number, asks?: Record<string, string>): Promise<void>;
   /** What went wrong in the page: exceptions, and the errors and warnings of its console. */
   errors: string[];
@@ -161,7 +161,9 @@ export async function startChrome(): Promise<Chrome> {
       },
       async as(width, height, asks = {}) {
         await ask('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
-        await ask('Emulation.setEmulatedMedia', { features: Object.entries(asks).map(([name, value]) => ({ name, value })) });
+        // Never what this machine happens to ask for: Windows servers want less motion.
+        const all = { 'prefers-color-scheme': 'light', 'prefers-reduced-motion': 'no-preference', ...asks };
+        await ask('Emulation.setEmulatedMedia', { features: Object.entries(all).map(([name, value]) => ({ name, value })) });
       },
       async close() {
         listeners.delete(sessionId);

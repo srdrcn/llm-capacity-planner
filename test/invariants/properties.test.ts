@@ -17,7 +17,7 @@ import { DEFAULT_WORKLOAD, type Workload } from '../../src/planner/capacity';
 import { layoutsFor, type Gpu, type GpuLayout } from '../../src/planner/hardware';
 import { planLayout, type PlanOptions, type PlannerModel, type PlanRow } from '../../src/planner/plan';
 import type { Verification } from '../../src/planner/weights-verification';
-import { catalogModel, catalogPack, runCli, tempFolder } from '../helpers/catalog';
+import { catalogModel, runCli, tempFolder } from '../helpers/catalog';
 
 /** Catalog models of every kind: dense, MoE (MXFP4), hybrid, multimodal, MLA, FP8 and NVFP4 checkpoints. */
 const REPOS = [
@@ -37,7 +37,6 @@ const GPUS = catalog();
 const cache = tempFolder('props-');
 
 beforeAll(async () => {
-  catalogPack();
   for (const repo of REPOS) models.set(repo, (await catalogModel(repo)).model);
 }, 180_000);
 afterAll(() => cache.cleanup());

@@ -6,9 +6,9 @@
  * NaN / undefined / Infinity / null, a CSV with one column per header, JSON that parses with finite numbers,
  * the same headline in the text and the JSON, and ASCII only with --ascii.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { CSV_HEADERS, asciiOnly } from '../../src/cli/render';
-import { BAD_WORDS, catalogPack, italianHits, runCli, tempFolder, type CliRun } from '../helpers/catalog';
+import { BAD_WORDS, italianHits, runCli, tempFolder, type CliRun } from '../helpers/catalog';
 import { allPairs } from '../helpers/pairwise';
 
 const MODELS = {
@@ -103,9 +103,6 @@ const textHeadline = (text: string) => squash(((plain(text).split('\nTechnical d
 const textSummary = (text: string) => squash((plain(text).split('\n\n')[0] as string).replace(/^Summary\n/, '').replace(/\n/g, ' '));
 
 const cache = tempFolder('combos-');
-beforeAll(() => {
-  catalogPack();
-}, 120_000);
 afterAll(() => cache.cleanup());
 
 /** Italian found per case (a known bug, asserted at the end). */

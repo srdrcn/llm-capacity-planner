@@ -3,8 +3,8 @@
  * (test/golden/*.txt): any change to a number, a word or the layout shows up in review. 120 columns, no colour,
  * no GPU on this PC, no network. After an intended change: `npx vitest run test/golden -u`, then read the diff.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { catalogPack, runCli, tempFolder } from '../helpers/catalog';
+import { afterAll, describe, expect, it } from 'vitest';
+import { runCli, tempFolder } from '../helpers/catalog';
 
 const CASES: [file: string, argv: string[], what: string][] = [
   ['small-dense', ['ibm-granite/granite-4.2-3b', '--tokens', '32k'], 'a small dense model on every card'],
@@ -37,9 +37,6 @@ const CLAIMS: string[][] = [
 ];
 
 const cache = tempFolder('golden-');
-beforeAll(() => {
-  catalogPack();
-}, 120_000);
 afterAll(() => cache.cleanup());
 
 describe('the summary on every golden case', () => {

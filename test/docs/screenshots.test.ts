@@ -10,8 +10,7 @@ import { catalogBuiltin, HUB } from '../helpers/catalog';
 
 const outOfDate = (what: string) => `${what} is out of date: run npm run dev:screenshots`;
 
-// The first test also packs the catalog models (catalogBuiltin, about 30 s on a slow disk); the README blocks take about a
-// dozen runs of the command, slow under the coverage instrumentation.
+// The README blocks take about a dozen runs of the command, slow under the coverage instrumentation.
 describe('README examples', { timeout: 120_000 }, () => {
   it.each(SCREENSHOTS.map((s) => [s.file, s] as const))('docs/images/%s matches the command', async (file, s) => {
     const svg = await screenshotSvg(s, catalogBuiltin(), HUB);

@@ -4,8 +4,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { noticeText, type LicenceIndex } from '../../scripts/dev/notice-lib';
-import { NOT_REDISTRIBUTED, packModels } from '../../scripts/pack-models.mjs';
+import { NOT_REDISTRIBUTED } from '../../scripts/pack-models.mjs';
 import { readPack } from '../../src/cli/builtin';
+import { catalogPack } from '../helpers/pack';
 
 describe('NOTICE.md', () => {
   it('lists every saved model repository, benchmark page and GPU source as the data holds them', async () => {
@@ -21,7 +22,7 @@ describe('NOTICE.md', () => {
   });
 });
 
-describe('repositories whose licence keeps them out', { timeout: 120_000 }, () => {
+describe('repositories whose licence keeps them out', () => {
   // Gated licences (the Llama 4 family) and those that may not allow passing files on (NOT_REDISTRIBUTED).
   const sources = (dir: string): { dir: string; repo: string; licenseName: string | null; readable: boolean; withheld?: string }[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -43,7 +44,7 @@ describe('repositories whose licence keeps them out', { timeout: 120_000 }, () =
   });
 
   it('are never in the models pack', () => {
-    const repos = Object.keys(readPack(packModels().pack).index.repos);
+    const repos = Object.keys(readPack(catalogPack()).index.repos);
     expect(repos.filter((r) => excluded.some((s) => s.repo === r))).toEqual([]);
     expect(repos.length).toBe(91);
   });
@@ -51,7 +52,7 @@ describe('repositories whose licence keeps them out', { timeout: 120_000 }, () =
 
 describe('licenses/: the full text of every licence the packed and saved repositories carry', () => {
   const index = (JSON.parse(readFileSync(path.join('licenses', 'index.json'), 'utf8')) as LicenceIndex).repos;
-  const packed = Object.entries(readPack(packModels().pack).index.repos);
+  const packed = Object.entries(readPack(catalogPack()).index.repos);
   const texts = readdirSync('licenses').filter((f) => f !== 'index.json');
 
   it('every packed repository has its licence texts, recorded at the revision saved', () => {

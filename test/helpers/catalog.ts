@@ -1,59 +1,23 @@
 /**
- * The catalog models bundled with the command (data/models packed by scripts/pack-models.mjs), for tests that
- * run the real planner on real models without the network: the pack, the command run in-process with it, and
- * one model read as the command reads it.
- *
- * Packing the 93 repos takes ~20 s: the pack is built once and kept in the system's temp folder, keyed by this
- * checkout, the last change to data/models and the packer itself (never out/, which the end-to-end test rebuilds
- * while other test files run).
+ * The catalog models bundled with the command (test/helpers/pack.ts), for tests that run the real planner on real models
+ * without the network: the command run in-process with them, and one model read as the command reads it.
  */
-import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { packModels } from '../../scripts/pack-models.mjs';
 import { builtinModels, type BuiltinModels } from '../../src/cli/builtin';
 import { readRemoteModel, type RemoteModel } from '../../src/cli/model';
 import { runPlan, type PlanDeps } from '../../src/cli/run';
 import { HubClient } from '../../src/hub/client';
 import { repoLayout } from '../../src/hub/formats';
 import { plannerModel } from '../../src/planner/model';
+import { catalogPack } from './pack';
 
 /** A hub address nothing answers on: every model must come from the pack. */
 export const HUB = 'https://hub.invalid';
 
 /** A fetch that always fails: any network attempt is a test failure (or an expected error). */
 export const noNetwork = (() => Promise.reject(new Error('network disabled in tests'))) as typeof fetch;
-
-/** Newest modification time under a folder (as scripts/build.mjs decides to repack). */
-function newest(dir: string): number {
-  let t = statSync(dir).mtimeMs;
-  for (const e of readdirSync(dir, { withFileTypes: true })) t = Math.max(t, e.isDirectory() ? newest(path.join(dir, e.name)) : statSync(path.join(dir, e.name)).mtimeMs);
-  return t;
-}
-
-let packMemo: Uint8Array | undefined;
-
-/** The pack of the catalog models (module comment). */
-export function catalogPack(): Uint8Array {
-  if (packMemo) return packMemo;
-  const models = path.join('data', 'models');
-  const key = createHash('sha256')
-    .update(`${path.resolve(models)}|${Math.round(newest(models))}|`)
-    .update(readFileSync(path.join('scripts', 'pack-models.mjs')))
-    .digest('hex')
-    .slice(0, 16);
-  const kept = path.join(os.tmpdir(), `${__CLI_NAME__}-test-${key}.pack`);
-  if (existsSync(kept)) packMemo = readFileSync(kept);
-  else {
-    packMemo = packModels(models).pack;
-    // Written next to the target and renamed: two test files packing at once never read half a file.
-    const tmp = `${kept}.${process.pid}.tmp`;
-    writeFileSync(tmp, packMemo);
-    renameSync(tmp, kept);
-  }
-  return packMemo;
-}
 
 let builtinMemo: BuiltinModels | undefined;
 
