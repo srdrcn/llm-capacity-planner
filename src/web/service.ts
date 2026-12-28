@@ -115,14 +115,14 @@ export function service({ env, fetch: get, platform, now = Date.now }: ServiceDe
       case '/api/status': {
         await Promise.allSettled([live.cards.get(), live.engine.get()]);
         const cards = live.cards.peek();
-        const { version, published } = live.kernels();
+        const { engine, published } = live.kernels();
         return {
           status: 200,
           body: {
             version: __CLI_VERSION__,
             models: sources.map((s) => s.name),
             cards: cards && { count: cards.value.length, readAt: cards.readAt },
-            kernels: { version, published },
+            kernels: { engine, published },
             accuracy: live.accuracy(),
             engine: { checked: compatJson.engines.find((e) => e.engine === 'vllm')?.version, checkedOn: compatJson.checkedOn, latest: live.engine.peek()?.value?.version },
           },

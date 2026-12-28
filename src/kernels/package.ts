@@ -1,41 +1,56 @@
 /**
- * Reads NVIDIA's kernel measurements from the latest AIConfigurator package on PyPI and fits them (tables.ts), so that
+ * Reads NVIDIA's kernel measurements from the dataset its simulator AISim works with and fits them (tables.ts), so that
  * new cards, kernels and engine versions arrive by themselves. Only the files of the cards asked for are fetched.
  */
 import type { Gpu } from '../planner/hardware';
 import { fitAttention, fitExperts, fitLinear, fitModule, fitRecurrent, fitReduce, joinModule, readTable, type CardKernels, type Rates, type Table } from './tables';
-import { openArchive, type Archive, type Entry } from './wheel';
 
-export const PACKAGE_URL = 'https://pypi.org/pypi/aiconfigurator-core/json';
+/** AISim's own files: the revision of the dataset it is tested with, and what each card does on paper. */
+const AISIM = 'https://raw.githubusercontent.com/ai-dynamo/aisimulate/main/python/aisim/src/aisim_core';
+const DATASET = 'ai-dynamo/aisim-data';
+export const PIN_URL = `${AISIM}/data/op_latency_pin.json`;
+export const cardUrl = (system: string): string => `${AISIM}/systems/${system}.yaml`;
+export const listUrl = (revision: string): string => `https://huggingface.co/api/datasets/${DATASET}/revision/${revision}`;
+export const tableUrl = (revision: string, file: string): string => `https://huggingface.co/datasets/${DATASET}/resolve/${revision}/${file}`;
 
 export interface Kernels {
-  /** Version of the package, and the day it was published. */
-  version: string;
+  /** The newest engine version measured. */
+  engine: string;
+  /** The state of the dataset, and the day it is of. */
+  revision: string;
   published: string;
   cards: CardKernels[];
 }
 
-/** The wheel of a release. */
+/** A state of the dataset with its files. */
 export interface Release {
-  version: string;
+  revision: string;
   published: string;
-  url: string;
-  size: number;
+  files: string[];
 }
 
-interface PackagePage {
-  info: { version: string };
-  urls: { packagetype: string; url: string; size: number; upload_time: string }[];
+/** Asks for a file; a site that has had enough of us for the moment says for how many seconds, and is asked once more. */
+async function ask(get: typeof fetch, url: string): Promise<Response> {
+  let res = await get(url);
+  if (res.status === 429) {
+    const seconds = Number(/\bt=(\d+)/.exec(res.headers.get('ratelimit') ?? '')?.[1] ?? res.headers.get('retry-after') ?? 60);
+    await new Promise((done) => setTimeout(done, Math.min(seconds || 0, 300) * 1000));
+    res = await get(url);
+  }
+  if (!res.ok) throw new Error(`${new URL(url).hostname} returned HTTP ${res.status}`);
+  return res;
 }
 
-/** The latest release published. */
-export async function latestRelease(get: typeof fetch): Promise<Release> {
-  const res = await get(PACKAGE_URL);
-  if (!res.ok) throw new Error(`pypi.org returned HTTP ${res.status}`);
-  const { info, urls } = (await res.json()) as PackagePage;
-  const wheel = urls.find((u) => u.packagetype === 'bdist_wheel');
-  if (!wheel) throw new Error('the measurements are not published as a wheel any more');
-  return { version: info.version, published: wheel.upload_time.slice(0, 10), url: wheel.url, size: wheel.size };
+/** The revision AISim works with now. */
+export async function currentRevision(get: typeof fetch): Promise<string> {
+  const { revision } = (await (await ask(get, PIN_URL)).json()) as { revision?: unknown };
+  if (typeof revision !== 'string' || !/^[0-9a-f]{40}$/.test(revision)) throw new Error('AISim no longer names the revision of its measurements');
+  return revision;
+}
+
+export async function readRelease(get: typeof fetch, revision: string): Promise<Release> {
+  const { lastModified, siblings } = (await (await ask(get, listUrl(revision))).json()) as { lastModified: string; siblings: { rfilename: string }[] };
+  return { revision, published: lastModified.slice(0, 10), files: siblings.map((f) => f.rfilename) };
 }
 
 const version = (v: string) => v.split('.').map((p) => (/^\d+$/.test(p) ? Number(p) : 0));
@@ -46,17 +61,23 @@ export const newer = (a: string, b: string): number => {
   return 0;
 };
 
-/** "…/data/h100_sxm/gemm/vllm/0.24.0/gemm_perf.parquet" → the latest version of each table of a card. */
-function tablesOf(archive: Archive, system: string): Map<string, Entry> {
-  const out = new Map<string, { version: string; entry: Entry }>();
-  for (const entry of archive.entries) {
-    const m = /\/data\/([^/]+)\/[^/]+\/vllm\/([^/]+)\/(\w+)_perf\.parquet$/.exec(entry.name);
-    if (!m || m[1] !== system) continue;
-    const [, , at, table] = m as unknown as [string, string, string, string];
-    const known = out.get(table);
-    if (!known || newer(at, known.version) > 0) out.set(table, { version: at, entry });
+interface Entry {
+  version: string;
+  file: string;
+}
+
+/** "data/op-latency/h100_sxm/gemm/vllm/0.32.0/gemm_perf.parquet" → by card and table, its versions with the latest first. */
+function tablesOf(files: readonly string[]): Map<string, Map<string, Entry[]>> {
+  const out = new Map<string, Map<string, Entry[]>>();
+  for (const file of files) {
+    const m = /^data\/op-latency\/(\w+)\/\w+\/vllm\/([^/]+)\/(\w+)_perf\.parquet$/.exec(file);
+    if (!m) continue;
+    const [, system, at, table] = m as unknown as [string, string, string, string];
+    const own = out.get(system) ?? new Map<string, Entry[]>();
+    out.set(system, own);
+    own.set(table, [...(own.get(table) ?? []), { version: at, file }].sort((a, b) => newer(b.version, a.version)));
   }
-  return new Map([...out].map(([table, { entry }]) => [table, entry]));
+  return out;
 }
 
 /** The numbers of a card's description ("mem_bw: 3350000000000 # 3350GB/s"). */
@@ -94,9 +115,13 @@ export function measuredFor<T extends { system: string; sm: number; rates: Pick<
 
 type System = Pick<CardKernels, 'system' | 'sm' | 'rates' | 'perServer'>;
 
-async function fitCard(s: System, open: (table: string) => Promise<Table | undefined>, names: readonly string[]): Promise<CardKernels | undefined> {
+/** Numbers of cards a model is split over whose exchange has to be known. */
+const SPLITS = [2, 4, 8];
+
+/** `open` reads a table: its latest version, or the one so many before it. */
+async function fitCard(s: System, open: (table: string, before?: number) => Promise<Table | undefined>, names: readonly string[]): Promise<CardKernels | undefined> {
   const { rates } = s;
-  const [linear, write, read, reduce] = [await open('gemm'), await open('generation_attention'), await open('context_attention'), await open('custom_allreduce')];
+  const [linear, write, read] = [await open('gemm'), await open('generation_attention'), await open('context_attention')];
   if (!linear || !write || !read) return undefined;
   const experts = await open('moe');
   const recurrent = await open('gdn');
@@ -106,9 +131,16 @@ async function fitCard(s: System, open: (table: string) => Promise<Table | undef
     experts: experts ? fitExperts(experts, rates) : {},
     write: fitAttention(write, rates, true),
     read: fitAttention(read, rates, false),
-    reduce: reduce ? fitReduce(reduce) : [],
+    reduce: [],
     modules: [],
   };
+  // A version may leave out a number of cards an older one had (the L40S two, with 0.32).
+  for (let before = 0; !SPLITS.every((n) => out.reduce.some((r) => r.gpus === n)); before++) {
+    const table = await open('custom_allreduce', before);
+    if (!table) break;
+    out.reduce.push(...fitReduce(table).filter((r) => !out.reduce.some((known) => known.gpus === r.gpus)));
+  }
+  out.reduce.sort((a, b) => a.gpus - b.gpus);
   const r = recurrent && fitRecurrent(recurrent);
   if (r) out.recurrent = r;
   for (const name of names) {
@@ -119,30 +151,34 @@ async function fitCard(s: System, open: (table: string) => Promise<Table | undef
   return out;
 }
 
-/** The kernels of the cards measured, for the cards given (module comment). Throws when the package cannot be read. */
+/** The kernels of the cards measured, for the cards given (module comment). Throws when the dataset cannot be read. */
 export async function readKernels(get: typeof fetch, gpus: readonly Pick<Gpu, 'name' | 'cc' | 'bandwidthGBs'>[], release?: Release): Promise<Kernels> {
-  const { url, size, ...named } = release ?? (await latestRelease(get));
-  const archive = await openArchive(get, url, size);
+  const { revision, published, files } = release ?? (await readRelease(get, await currentRevision(get)));
+  const all = tablesOf(files);
   const systems = await Promise.all(
-    archive.entries.flatMap((e) => {
-      const system = /\/systems\/(\w+)\.yaml$/.exec(e.name)?.[1];
-      if (system === undefined || !tablesOf(archive, system).has('gemm')) return [];
-      return [archive.read(e).then((yaml) => ({ system, ...described(yaml.toString('utf8')) }))];
+    [...all].flatMap(([system, tables]) => {
+      if (!tables.has('gemm')) return [];
+      // A card that is not described is left out.
+      return [get(cardUrl(system)).then(async (res) => ({ system, ...(res.ok ? described(await res.text()) : undefined) }))];
     }),
   );
   const known = systems.filter((s): s is System => 'rates' in s);
   const wanted = new Set(gpus.flatMap((g) => measuredFor(g, known) ?? []));
   const cards: CardKernels[] = [];
+  let engine = '0';
   // One card after the other, so that only one table is in memory at a time.
   for (const s of wanted) {
-    const tables = tablesOf(archive, s.system);
-    const open = async (table: string) => {
-      const entry = tables.get(table);
-      return entry && readTable(await archive.read(entry));
+    const tables = all.get(s.system) as Map<string, Entry[]>;
+    const open = async (table: string, before = 0) => {
+      const entry = tables.get(table)?.[before];
+      if (!entry) return undefined;
+      const read = await readTable(Buffer.from(await (await ask(get, tableUrl(revision, entry.file))).arrayBuffer()));
+      if (newer(entry.version, engine) > 0) engine = entry.version;
+      return read;
     };
     const card = await fitCard(s, open, [...tables.keys()]);
     if (card) cards.push(card);
   }
   if (cards.length === 0) throw new Error('the measurements changed form: no card could be read');
-  return { ...named, cards };
+  return { engine, revision, published, cards };
 }

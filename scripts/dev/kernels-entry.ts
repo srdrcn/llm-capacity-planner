@@ -15,7 +15,7 @@ const kernels = await readKernels(fetch, gpus);
 /** Six digits hold more than a measurement does. */
 const text = JSON.stringify(kernels, (_key, v: unknown) => (typeof v === 'number' ? Number(v.toPrecision(6)) : v));
 writeFileSync('data/kernels.json', `${text}\n`);
-console.log(`data/kernels.json: ${kernels.version} of ${kernels.published}, ${kernels.cards.map((c) => c.system).join(', ')}`);
+console.log(`data/kernels.json: vLLM ${kernels.engine}, ${kernels.revision.slice(0, 10)} of ${kernels.published}, ${kernels.cards.map((c) => c.system).join(', ')}`);
 
 const sources = modelSources(fetch, { ...process.env, HF_TOKEN: findHfToken({ env: process.env }) });
 const cases = measuredCases({

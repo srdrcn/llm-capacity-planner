@@ -326,7 +326,7 @@ describe('why it is so many cards', () => {
     expect(r[1]!.text).toMatch(/^Kartın 96 GB belleğine önce model yerleşiyor\. Kalan yer aynı anda \d+ konuşma alıyor; en yoğun anda \d+ gerekiyor\./);
     expect(r[2]!.text).toMatch(/^Bir adım tek kişi varken [\d,]+ milisaniye, \d+ kişi varken [\d,]+ milisaniye sürüyor\. Bu yüzden/);
     expect(r[3]!.text).toMatch(/^Modelin tamamı bir karta sığıyor\. Bir kart rahatça [\d.]+ kişiye bakıyor\. Sınırı hız koyuyor/);
-    expect(r[4]!.text).toContain('(0.12.0, 18 Eylül 2026)');
+    expect(r[4]!.text).toContain('(vLLM 0.24.0, 18 Eylül 2026)');
     expect(reasons({ pace: 1.25 })[4]).toEqual({ title: 'Kendi ölçümünüz', text: 'Bir adımın süresi, kendi kartınızda ölçtüğünüz gibi hesabın 1,25 katı alındı. Bu yüzden yalnızca %10 pay bırakılıyor.' });
   });
 

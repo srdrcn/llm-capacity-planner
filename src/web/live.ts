@@ -7,7 +7,7 @@
  */
 import accuracyJson from '../../data/accuracy.json';
 import kernelsJson from '../../data/kernels.json';
-import { latestRelease, newer, readKernels, type Kernels } from '../kernels/package';
+import { currentRevision, readKernels, readRelease, type Kernels } from '../kernels/package';
 import { liveCards, type Card } from './cards';
 import { quantile } from '../sizing/bench';
 import { bySite, measuredCases, missesOf, off, type Case, type Miss, type SiteMiss } from './check';
@@ -102,6 +102,8 @@ export function liveData(get: typeof fetch, sources: readonly ModelSource[], fil
 
   let askedAt = Number.NEGATIVE_INFINITY;
   let checkedAt = Number.NEGATIVE_INFINITY;
+  /** The last state of the measurements that was tried, taken or not. */
+  let tried = kernels.revision;
   let trial: { cases: AsyncGenerator<Case[], void, void>; next?: Kernels; misses: Miss[]; nextMisses: Miss[] } | undefined;
 
   const gpus = async () => (await cards.get()).map((c) => c.gpu);
@@ -139,9 +141,9 @@ export function liveData(get: typeof fetch, sources: readonly ModelSource[], fil
     async upkeep() {
       if (now() - askedAt >= DAY) {
         askedAt = now();
-        const release = await latestRelease(get);
-        if (newer(release.version, kernels.version) > 0) {
-          const read = await readKernels(get, await gpus(), release);
+        const revision = await currentRevision(get);
+        if (revision !== tried) {
+          const read = await readKernels(get, await gpus(), await readRelease(get, revision));
           // A card that is no longer measured keeps what is known of it.
           trial = await begin({ ...read, cards: [...read.cards, ...kernels.cards.filter((c) => !read.cards.some((r) => r.system === c.system))] });
         }
@@ -157,9 +159,12 @@ export function liveData(get: typeof fetch, sources: readonly ModelSource[], fil
       }
       let { misses } = trial;
       const typical = (m: readonly Miss[]) => quantile(m.map(off), 0.5);
-      if (trial.next && trial.nextMisses.length > 0 && typical(trial.nextMisses) <= NO_WORSE * typical(misses)) {
-        kernels = trial.next;
-        misses = trial.nextMisses;
+      if (trial.next && trial.nextMisses.length > 0) {
+        tried = trial.next.revision;
+        if (typical(trial.nextMisses) <= NO_WORSE * typical(misses)) {
+          kernels = trial.next;
+          misses = trial.nextMisses;
+        }
       }
       const read = bySite(misses, new Date(now()).toISOString().slice(0, 10));
       // A site that did not answer keeps its last result, with its date.

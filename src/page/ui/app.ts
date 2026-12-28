@@ -10,7 +10,7 @@ import type { Rate, View } from '../view';
 export interface Status {
   models: string[];
   cards?: { count: number; readAt: string };
-  kernels: { version: string; published: string };
+  kernels: { engine: string; published: string };
   accuracy: SiteMiss[];
   engine: { checked: string; checkedOn: string; latest?: string };
 }

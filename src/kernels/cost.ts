@@ -44,16 +44,32 @@ function measured<T>(kernels: readonly WeightKernel[], of: Partial<Record<Weight
 }
 const MODULE_WEIGHTS: Record<MatrixFormat, string> = { bf16: 'bfloat16', fp8: 'fp8_block', nvfp4: 'nvfp4', mxfp4: 'fp8_block', int4: 'nvfp4' };
 
-/** Small operations between the kernels (norms, activations, copies): µs each, and how many a layer has. */
-const SMALL_US = 3;
+/**
+ * Small operations between the kernels (norms, activations, copies): µs each. Not measured by NVIDIA; the round number
+ * that leaves the calculation, with the tables of vLLM 0.32, neither fast nor slow on 195 runs of vLLM 0.24 to 0.34.
+ */
+const SMALL_US = 4;
 /** Bandwidth they reach. */
 const SMALL_SHARE = 0.8;
 /**
- * A layer that searches scores every key it kept before it reads the few entries it found. NVIDIA measured whole layers
- * of DeepSeek V3.2 (64 query heads) and GLM-5 (32) on four cards, and all say the same: for a request that writes, the
- * bytes of the keys at 1/1.42 of the memory's speed; for a prompt, 38,000 operations a token and key of 128 values.
+ * A layer that searches scores every key it kept before it reads the few entries it found: for a request that writes, the
+ * bytes of the keys at a share of the memory's speed; for a prompt, some operations a token and key value. What NVIDIA's
+ * whole layers of DeepSeek V3.2 and GLM-5 take with the length of the conversation is this search and nothing else (the
+ * same layers without it take none). A card without such a layer gets the middle of the five that have one.
  */
-const SEARCH = { bytes: 1.42, pair: 38_000 / 128 };
+const SEARCH = { bytes: 1.44, pair: 152 };
+/** Bytes and values of a key of those layers. */
+const KEY = { bytes: 132, size: 128 };
+function searchOf(k: CardKernels): typeof SEARCH {
+  const own = k.modules.filter((m) => m.kind === 'dsa' && !m.shares);
+  const middle = (of: (m: Module) => number) => own.map(of).sort((a, b) => a - b)[Math.floor(own.length / 2)];
+  // The coefficients of the conversation's length, on their own and for each head (tables.ts), for 32 heads.
+  const long = (c: readonly number[]) => ((c.at(-2) as number) + (c.at(-1) as number) * 32) / 1e6;
+  return {
+    bytes: middle((m) => (long(m.write) * k.rates.bandwidth) / KEY.bytes) ?? SEARCH.bytes,
+    pair: middle((m) => (long(m.read) * k.rates.bf16) / KEY.size) ?? SEARCH.pair,
+  };
+}
 /** INT4 weights are unpacked and multiplied as BF16. NVIDIA did not measure it; 16 runs of Qwen3-32B-AWQ on five cards (FastGPU) put it this much above BF16. */
 const INT4_UNPACK = 1.4;
 
@@ -70,8 +86,8 @@ export function ratesOf(gpu: Pick<Gpu, 'bandwidthGBs' | 'tflops'>): Rates {
 /** "MiniMaxM3SparseForConditionalGeneration" and "MiniMaxM3ForCausalLM" are one architecture. */
 const architecture = (name: string) => name.replace(/For\w+|Sparse/g, '');
 
-/** The modules measured for the model's architecture: the nearest formats, one for each kind of layer. */
-function modulesOf(k: CardKernels, s: SpeedShape, kv: KvFormat): { module: Module; layers: number }[] {
+/** The modules measured for the model's architecture: the nearest formats, one for each kind of layer; `searching`: the share of those layers that search, where the module does. */
+function modulesOf(k: CardKernels, s: SpeedShape, kv: KvFormat): { module: Module; layers: number; searching: number }[] {
   const names = new Set(s.architectures.map(architecture));
   const own = k.modules.filter((m) => names.has(architecture(m.architecture)));
   if (own.length === 0) return [];
@@ -80,10 +96,21 @@ function modulesOf(k: CardKernels, s: SpeedShape, kv: KvFormat): { module: Modul
   const doubt = (m: Module) => (m.kv === kv ? 0 : 4) + (m.weights === weights ? 0 : m.weights === 'bfloat16' ? 2 : 1);
   const best = (of: Module[]) => [...of].sort((a, b) => doubt(a) - doubt(b))[0] as Module;
   const ratios = Object.entries(s.ratios ?? {});
-  if (ratios.length === 0 || own.every((m) => m.ratio === undefined)) return [{ module: best(own), layers: s.layers }];
+  if (ratios.length === 0 || own.every((m) => m.ratio === undefined)) {
+    // Layers that read what the one before them found do without a search: measured apart, or what the search adds is left out.
+    const sparse = (all: boolean) => s.kv.groups.reduce((a, g) => a + (g.index || (all && g.sparse) ? g.layers : 0), 0);
+    const searching = s.ratios || sparse(true) === 0 ? 1 : sparse(false) / sparse(true);
+    const [search, share] = [own.filter((m) => !m.shares), own.filter((m) => m.shares)];
+    if (search.length === 0) return [];
+    if (searching === 1 || share.length === 0) return [{ module: best(search), layers: s.layers, searching }];
+    return [
+      { module: best(search), layers: s.layers * searching, searching: 1 },
+      { module: best(share), layers: s.layers * (1 - searching), searching: 1 },
+    ];
+  }
   return ratios.map(([ratio, layers]) => {
     const near = Math.min(...own.map((m) => Math.abs((m.ratio ?? 1) - Number(ratio))));
-    return { module: best(own.filter((m) => Math.abs((m.ratio ?? 1) - Number(ratio)) === near)), layers };
+    return { module: best(own.filter((m) => Math.abs((m.ratio ?? 1) - Number(ratio)) === near)), layers, searching: 1 };
   });
 }
 
@@ -140,12 +167,9 @@ export function stepCost(k: CardKernels, gpu: Pick<Gpu, 'bandwidthGBs' | 'tflops
     // Modules are measured with short waits between their kernels: never dearer than the same kernels one by one.
     const [wf, rf] = [attentionFixed + (w[0] as number), attentionFixed + (rd[0] as number) + (rd[3] as number)];
     const look = [...MODULE_WINDOWS, null].map((window) => ({ window, write: 0, read: 0 }));
-    // What a module adds with the whole conversation is its search: layers that share one do without.
-    const sparse = (all: boolean) => s.kv.groups.reduce((a, g) => a + (g.index || (all && g.sparse) ? g.layers : 0), 0);
-    const searching = s.ratios || sparse(true) === 0 ? 1 : sparse(false) / sparse(true);
     // A sibling card: its arithmetic for the tokens, its memory for the conversations.
     const [flops, memory] = [k.rates.fp8 / r.fp8, k.rates.bandwidth / r.bandwidth];
-    for (const { module: m, layers } of modules) {
+    for (const { module: m, layers, searching } of modules) {
       const [a, b] = [m.write, m.read] as [number[], number[]];
       const at = (c: number[], i: number) => c[i] as number;
       cost.write[0] += layers * Math.min(at(a, 0) + at(a, 1) * heads, wf);
@@ -164,12 +188,13 @@ export function stepCost(k: CardKernels, gpu: Pick<Gpu, 'bandwidthGBs' | 'tflops
       });
     }
     cost.look = look.filter((l) => l.write > 0 || l.read > 0);
-  } else
+  } else {
+    const search = searchOf(k);
     for (const g of s.kv.groups) {
       if (g.index && s.topk) {
         const keys = g.layers * Math.max(1, g.index.heads / tp);
         const bytes = g.index.bytes ?? g.index.size * KV_BYTES[kv];
-        cost.look.push({ window: null, write: ((keys * SEARCH.bytes * bytes) / r.bandwidth) * 1e6, read: ((keys * SEARCH.pair * g.index.size) / r.bf16) * 1e6 });
+        cost.look.push({ window: null, write: ((keys * search.bytes * bytes) / r.bandwidth) * 1e6, read: ((keys * search.pair * g.index.size) / r.bf16) * 1e6 });
       }
       // A compressor's sums and a search key alone are no attention of their own.
       if (g.bytes || g.keyLength === 0) continue;
@@ -183,6 +208,7 @@ export function stepCost(k: CardKernels, gpu: Pick<Gpu, 'bandwidthGBs' | 'tflops
       const found = (g.index || g.sparse) && s.topk ? s.topk * every : null;
       cost.look.push({ window: g.window ?? found, write: (g.layers * dot(w.slice(1, 3), one.slice(1, 3))) / every, read: (g.layers * (rd[1] as number) * (one[2] as number)) / every });
     }
+  }
   if (s.kv.recurrentLayers > 0 && k.recurrent) {
     const heads = (s.linearHeads ?? s.heads) / tp;
     const [a, b] = [k.recurrent.write, k.recurrent.read] as [[number, number, number], [number, number, number]];

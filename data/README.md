@@ -12,7 +12,7 @@ with the reason, never estimated. Units are in the field names. Schemas: `src/co
 | `models/` | per repo: config.json, shard index and safetensors headers (no weights), as read from Hugging Face | the command (packed, see below), tests | `npm run dev:update-models` |
 | `report.json` | precomputed plans for the catalog models (vLLM, fp8 KV, default workload) | the `report` subcommand (bundled) | `npm run dev:report` |
 | `compat.json` | which model, format, card and layout vLLM and SGLang run, each rule with the line of engine code it rests on | the command and the web service (bundled) | `npm run dev:update-compat`, weekly by `sync:compat` |
-| `kernels.json` | coefficients of the time single operations take on 7 cards, fitted to NVIDIA's AIConfigurator tables, with their release and date | the web service, until it has read newer ones itself | `npm run dev:kernels` |
+| `kernels.json` | coefficients of the time single operations take on 7 cards, fitted to the tables NVIDIA measured for its simulator AISim, with their revision and date | the web service, until it has read newer ones itself | `npm run dev:kernels` |
 | `accuracy.json` | how far the web service's calculation was from servers measured by three sites | the web service, until it has compared itself again | `npm run dev:kernels` |
 
 ## GPU catalog (`hardware.json`)

@@ -1,25 +1,51 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
 import kernels from '../../data/kernels.json';
-import { isCard, latestRelease, measuredFor, newer, PACKAGE_URL, readKernels } from '../../src/kernels/package';
-import type { CardKernels } from '../../src/kernels/tables';
-import { B200, b200Files, pypi, WHEEL_URL, zip } from '../helpers/wheel';
+import { currentRevision, isCard, listUrl, measuredFor, newer, PIN_URL, readKernels, readRelease, tableUrl } from '../../src/kernels/package';
+import { fitReduce, readTable, type CardKernels } from '../../src/kernels/tables';
+import { aisim, B200, b200Files, placeOf, revisionOf } from '../helpers/dataset';
+import { outside } from '../helpers/live';
 
 const card = (name: string, cc: number, bandwidthGBs: number) => ({ name, cc, bandwidthGBs });
 const b200 = card('B200', 10, 7700);
-const SYSTEM = 'aiconfigurator_core/systems/b200_sxm.yaml';
 const files = b200Files();
 const without = (...names: string[]) => Object.fromEntries(Object.entries(files).filter(([f]) => !names.some((n) => f.includes(`/${n}_perf`))));
 
-describe('latestRelease', () => {
-  it('is the wheel of the latest version, with the day it was published', async () => {
-    const r = await latestRelease(pypi({ x: 'y' }, '1.2.3'));
-    expect(r).toEqual({ version: '1.2.3', published: '2027-01-02', url: WHEEL_URL, size: zip({ x: 'y' }).length });
+describe('currentRevision and readRelease', () => {
+  it('the state of the dataset AISim works with, its day and its files', async () => {
+    const get = outside(aisim({ 'data/a.parquet': 'x' }));
+    const revision = await currentRevision(get);
+    expect(revision).toBe(revisionOf('9'));
+    expect(await readRelease(get, revision)).toEqual({ revision, published: '2027-01-02', files: ['README.md', 'data/a.parquet'] });
   });
 
-  it('fails when the site does, or when there is no wheel', async () => {
-    const site = (res: () => Response) => ((url: string) => Promise.resolve(url === PACKAGE_URL ? res() : new Response('', { status: 404 }))) as unknown as typeof fetch;
-    await expect(latestRelease(site(() => new Response('', { status: 503 })))).rejects.toThrow('pypi.org returned HTTP 503');
-    await expect(latestRelease(site(() => Response.json({ info: { version: '2' }, urls: [] })))).rejects.toThrow(/not published as a wheel/);
+  it('fails when a site does, or when AISim names no revision', async () => {
+    const pin = (page: string | (() => Response)) => outside({ [PIN_URL]: page });
+    await expect(currentRevision(pin(() => new Response('', { status: 503 })))).rejects.toThrow('raw.githubusercontent.com returned HTTP 503');
+    for (const page of ['{}', '{"revision":"main"}', '{"revision":"../../other"}']) await expect(currentRevision(pin(page))).rejects.toThrow(/no longer names the revision/);
+    await expect(readRelease(pin('{}'), revisionOf('1'))).rejects.toThrow('huggingface.co returned HTTP 404');
+  });
+
+  it('waits as long as a site that was asked too often says, and asks once more', async () => {
+    const busy = (headers: Record<string, string>, times: number) => {
+      let n = 0;
+      return outside({ [PIN_URL]: () => (n++ < times ? new Response('', { status: 429, headers }) : Response.json({ revision: revisionOf('9') })) });
+    };
+    expect(await currentRevision(busy({ ratelimit: '"resolvers";r=0;t=0' }, 1))).toBe(revisionOf('9'));
+    expect(await currentRevision(busy({ 'retry-after': 'Mon, 04 Jan 2027 10:00:00 GMT' }, 1))).toBe(revisionOf('9'));
+    await expect(currentRevision(busy({ 'retry-after': '0' }, 2))).rejects.toThrow('returned HTTP 429');
+    vi.useFakeTimers();
+    try {
+      const slow = currentRevision(busy({}, 1));
+      const done = vi.fn();
+      void slow.then(done);
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(done).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await slow).toBe(revisionOf('9'));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -58,26 +84,24 @@ describe('isCard and measuredFor', () => {
 });
 
 describe('readKernels', () => {
-  const read = (all: Record<string, Buffer | string>, gpus = [b200]) => readKernels(pypi(all), gpus);
+  const read = (all: Record<string, Buffer | string>, gpus = [b200], cards?: Record<string, string>) => readKernels(outside(aisim(all, cards)), gpus);
 
   it('fits the cards asked for, from the latest tables of each, fetching nothing else', async () => {
-    const seen: number[] = [];
-    const heavy = Buffer.alloc(3_000_000, 7);
+    const seen: string[] = [];
     const all = {
       ...files,
       // Older tables, another engine's, and a card nobody asked for.
-      [Object.keys(files).find((f) => f.includes('gemm_perf'))!.replace('0.24.0', '0.9.0')]: 'not a table',
-      'aiconfigurator_core/systems/data/b200_sxm/gemm/sglang/9.0/gemm_perf.parquet': 'not a table',
-      'aiconfigurator_core/systems/data/a100_sxm/gemm/vllm/0.14.0/gemm_perf.parquet': heavy,
-      'aiconfigurator_core/systems/a100_sxm.yaml': B200.replace('sm_version: 100', 'sm_version: 80'),
-      // Described but not measured, and measured but not described.
-      'aiconfigurator_core/systems/gb200.yaml': B200,
-      'aiconfigurator_core/systems/x9.yaml': 'gpu:\n  power: 100\n',
-      'aiconfigurator_core/systems/data/x9/gemm/vllm/0.24.0/gemm_perf.parquet': 'not a table',
-      [SYSTEM]: B200,
+      [placeOf('gemm', '0.9.0')]: 'not a table',
+      [placeOf('gemm', '9.0', 'b200_sxm', 'sglang')]: 'not a table',
+      [placeOf('gemm', '0.14.0', 'a100_sxm')]: 'not a table',
+      // Measured but not described, described in another way, and without its main table.
+      [placeOf('gemm', '0.24.0', 'gb200')]: 'not a table',
+      [placeOf('gemm', '0.24.0', 'x9')]: 'not a table',
+      [placeOf('moe', '0.24.0', 'x10')]: 'not a table',
     };
-    const k = await readKernels(pypi(all, '9.9.9', seen), [b200, card('T9', 15, 100)]);
-    expect([k.version, k.published, k.cards.map((c) => c.system)]).toEqual(['9.9.9', '2027-01-02', ['b200_sxm']]);
+    const cards = { b200_sxm: B200, a100_sxm: B200.replace('sm_version: 100', 'sm_version: 80'), x9: 'gpu:\n  power: 100\n', x10: B200 };
+    const k = await readKernels(outside(aisim(all, cards), seen), [b200, card('T9', 15, 100)]);
+    expect([k.engine, k.revision, k.published, k.cards.map((c) => c.system)]).toEqual(['0.24.0', revisionOf('9'), '2027-01-02', ['b200_sxm']]);
     const [c] = k.cards as [CardKernels];
     expect(c).toMatchObject({ sm: 100, perServer: 8, rates: { bandwidth: 7.7e12, bf16: 2.25e15, fp8: 4.5e15, fp4: 9e15 } });
     expect(Object.keys(c.linear).sort()).toEqual(['bfloat16', 'fp8', 'nvfp4']);
@@ -85,13 +109,13 @@ describe('readKernels', () => {
     expect(c.reduce.map((r) => r.gpus)).toEqual([2, 4, 8]);
     expect(c.modules.map((m) => m.kind)).toEqual(['msa', 'msa', 'msa', 'msa']);
     expect(c.recurrent?.write).toHaveLength(3);
-    expect(Math.max(...seen)).toBeLessThan(100_000);
+    expect(seen.filter((u) => u.endsWith('.parquet')).sort()).toEqual(Object.keys(files).map((f) => tableUrl(revisionOf('9'), f)).sort());
   });
 
   it('a card without experts, linear attention, all-reduce or whole modules has the rest', async () => {
-    const gdn = files[Object.keys(files).find((f) => f.includes('gdn_perf'))!]!;
-    const some = { ...without('moe', 'gdn', 'custom_allreduce', 'msa_context_module'), 'aiconfigurator_core/systems/data/b200_sxm/odd/vllm/0.24.0/odd_generation_module_perf.parquet': gdn, 'aiconfigurator_core/systems/data/b200_sxm/odd/vllm/0.24.0/odd_context_module_perf.parquet': gdn, [SYSTEM]: B200.replace(/ {2}num_gpus.*\n/, '').replace(/ {2}fp[48]_tc.*\n/g, '') };
-    const [c] = (await read(some)).cards as [CardKernels];
+    const gdn = files[placeOf('gdn')]!;
+    const some = { ...without('moe', 'gdn', 'custom_allreduce', 'msa_context_module'), [placeOf('odd_generation_module')]: gdn, [placeOf('odd_context_module')]: gdn };
+    const [c] = (await read(some, [b200], { b200_sxm: B200.replace(/ {2}num_gpus.*\n/, '').replace(/ {2}fp[48]_tc.*\n/g, '') })).cards as [CardKernels];
     expect(c).toMatchObject({ experts: {}, reduce: [], modules: [] });
     expect(c).not.toHaveProperty('recurrent');
     expect(c).not.toHaveProperty('perServer');
@@ -99,16 +123,29 @@ describe('readKernels', () => {
     expect(c.rates).toEqual({ bandwidth: 7.7e12, bf16: 2.25e15, fp8: 2.25e15, fp4: 2.25e15 });
   });
 
-  it('a release already known is not looked up again', async () => {
-    const all = { ...files, [SYSTEM]: B200 };
-    const site = pypi(all);
-    const release = { version: '7', published: '2027-02-03', url: WHEEL_URL, size: zip(all).length };
-    const get = ((url: string, init?: RequestInit) => (url === PACKAGE_URL ? Promise.reject(new Error('asked')) : site(url, init))) as typeof fetch;
-    expect(await readKernels(get, [b200], release)).toMatchObject({ version: '7', published: '2027-02-03', cards: [{ system: 'b200_sxm' }] });
+  it('numbers of cards the latest exchange table leaves out come from the one before, which adds nothing else', async () => {
+    const seen: string[] = [];
+    const newest = readFileSync('test/fixtures/kernels/two-sizes.parquet');
+    const all = { ...files, [placeOf('custom_allreduce', '0.32.0')]: newest, [placeOf('custom_allreduce', '0.14.0')]: 'not needed' };
+    const [c] = (await readKernels(outside(aisim(all), seen), [b200])).cards as [CardKernels];
+    const [older, own] = [(await read(files)).cards[0]!.reduce, fitReduce(await readTable(newest))];
+    expect(own.map((r) => r.gpus)).toEqual([4, 8]);
+    expect(c.reduce).toEqual([older[0], ...own]);
+    expect(seen.some((u) => u.includes('0.14.0'))).toBe(false);
   });
 
-  it('fails rather than answer without a card', async () => {
-    await expect(read({ ...without('context_attention'), [SYSTEM]: B200 })).rejects.toThrow(/changed form/);
-    await expect(read({ ...files, [SYSTEM]: B200 }, [card('T9', 15, 100)])).rejects.toThrow(/changed form/);
+  it('a state already looked up is not looked up again', async () => {
+    const pages = aisim(files);
+    const release = { revision: revisionOf('9'), published: '2027-02-03', files: Object.keys(files) };
+    const get = outside({ ...pages, [PIN_URL]: new Error('asked'), [listUrl(revisionOf('9'))]: new Error('asked') });
+    expect(await readKernels(get, [b200], release)).toMatchObject({ revision: revisionOf('9'), published: '2027-02-03', cards: [{ system: 'b200_sxm' }] });
+  });
+
+  it('fails rather than answer without a card, or with a part of one', async () => {
+    await expect(read(without('context_attention'))).rejects.toThrow(/changed form/);
+    await expect(read(files, [card('T9', 15, 100)])).rejects.toThrow(/changed form/);
+    const pages = aisim(files);
+    pages[tableUrl(revisionOf('9'), placeOf('moe'))] = () => new Response('', { status: 500 });
+    await expect(readKernels(outside(pages), [b200])).rejects.toThrow('huggingface.co returned HTTP 500');
   });
 });

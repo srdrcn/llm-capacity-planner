@@ -216,7 +216,7 @@ describe('what a table does not have', () => {
   it('modules: split over cards or of extreme times are left out; of two kernels the faster counts; a half alone says nothing', () => {
     const half = (source: string, us: number, over: Row = {}): Row[] => Array.from({ length: 60 }, (_, i) => ({ architecture: 'New', kv_cache_dtype: 'fp8', gemm_type: 'fp8', kernel_source: source, compress_ratio: 4, num_heads: 32, batch_size: 1 + (i % 7), isl: 64, step: 128 * (i % 11), tp_size: 1, latency: (us * (1 + (i % 7))) / 1000, ...over }));
     const write = fitModule(made([...half('slow', 90), ...half('fast', 40), ...half('slower', 95), ...half('split', 1, { tp_size: 2 })]), true);
-    expect([...write.keys()]).toEqual(['New|fp8|fp8|4|slow', 'New|fp8|fp8|4|fast', 'New|fp8|fp8|4|slower']);
+    expect([...write.keys()]).toEqual(['New|fp8|fp8|4||slow', 'New|fp8|fp8|4||fast', 'New|fp8|fp8|4||slower']);
     const read = fitModule(made(half('only', 50)), false);
     const [m, ...more] = joinModule('csa', write, read);
     expect(more).toEqual([]);
@@ -228,6 +228,17 @@ describe('what a table does not have', () => {
     // Too large to be a step of the engine.
     expect(fitModule(made(half('large', 50, { batch_size: 600 })), true).size).toBe(0);
     expect(fitModule(made(half('large', 50, { isl: 50_000 })), false).size).toBe(0);
+  });
+
+  it('layers that search and layers that read what was found are measured under one name, and told apart', () => {
+    const half = (op_name: string, us: number, count = 60): Row[] => Array.from({ length: count }, (_, i) => ({ op_name, architecture: 'New', kv_cache_dtype: 'fp8', gemm_type: 'fp8', kernel_source: 'a', num_heads: 32, batch_size: 1 + (i % 7), isl: 64, step: 128 * (i % 11), tp_size: 1, latency: (us * (1 + (i % 7))) / 1000 }));
+    const both = (phase: string, us: number) => made([...half(`dsa_${phase}_module`, us), ...half(`dsa_${phase}_module_skip_indexer`, us / 2, 80)]);
+    const [share, search, ...more] = joinModule('dsa', fitModule(both('generation', 60), true), fitModule(both('context', 90), false));
+    expect(more).toEqual([]);
+    // The one measured on more sizes comes first.
+    expect([share!.shares, search!.shares]).toEqual([true, undefined]);
+    expect(dot(search!.write, moduleWriteTerms(32, 1, 64)) / dot(share!.write, moduleWriteTerms(32, 1, 64))).toBeCloseTo(2, 1);
+    expect(dot(search!.read, moduleReadTerms(32, 1, 64, 32)) / dot(share!.read, moduleReadTerms(32, 1, 64, 32))).toBeCloseTo(2, 1);
   });
 
   it('a phase of the linear attention that was not measured costs nothing', () => {

@@ -24,7 +24,7 @@ const shape = (over: Partial<SpeedShape> = {}): SpeedShape => ({
   ...over,
 });
 /** The small operations every layer has, whatever its kernels. */
-const small = (tokens: number, experts = false) => 3 * (experts ? 6 : 9) + ((2 * (4 * 4096) * 2 * tokens) / (0.8 * r.bandwidth)) * 1e6;
+const small = (tokens: number, experts = false) => 4 * (experts ? 6 : 9) + ((2 * (4 * 4096) * 2 * tokens) / (0.8 * r.bandwidth)) * 1e6;
 const cost = (s: Partial<SpeedShape>, tp = 1, kv: KvFormat = 'bfloat16', card = k, gpu: Parameters<typeof stepCost>[1] = b200) => stepCost(card, gpu, shape(s), tp, kv);
 const reading = (c: StepCost, tokens: number, before = 0) => stepUs(c, { writing: 0, context: 0, reading: tokens, before });
 const writing = (c: StepCost, requests: number, context = 0) => stepUs(c, { writing: requests, context });
@@ -54,8 +54,8 @@ describe('stepCost: the kernels a layer calls, added up', () => {
     const direct = cost({}, 2, 'bfloat16', k, { ...b200, link: 'pcie-p2p' });
     const two = k.reduce.find((x) => x.gpus === 2)!;
     expect(reading(geforce, m) - reading(direct, m)).toBeCloseTo(2 * m * 4096 * 2 * two.perByte * 0.5, 6);
-    expect(cost({}, 16).fixed).toBeCloseTo(27 + 2 * k.reduce.find((x) => x.gpus === 8)!.latency, 6);
-    expect(cost({}, 2, 'bfloat16', { ...k, reduce: [] }).fixed).toBe(27);
+    expect(cost({}, 16).fixed).toBeCloseTo(36 + 2 * k.reduce.find((x) => x.gpus === 8)!.latency, 6);
+    expect(cost({}, 2, 'bfloat16', { ...k, reduce: [] }).fixed).toBe(36);
   });
 
   it('a format without a kernel of its own runs on the next best, INT4 unpacked first', () => {
@@ -119,16 +119,30 @@ describe('stepCost: the kernels a layer calls, added up', () => {
     expect(cost({ kv: kv([{ ...group, bytes: 512 }, { ...group, keyLength: 0 }]) }).look).toEqual([]);
   });
 
-  it('a search costs what NVIDIA measured of it in whole layers, on every card they did', () => {
+  it('a search costs what NVIDIA measured of it in whole layers of the card, and as on the others where they did not', () => {
     const key = { heads: 1, size: 128, bytes: 132 };
     const s = { kv: { groups: [{ layers: 1, kvHeads: 1, keyLength: 576, valueLength: 0, index: key }], recurrentLayers: 0, recurrentBytesPerSeq: 0, latent: true }, topk: 2048 };
-    const seen = all.flatMap((card) => card.modules.filter((m) => /^(DeepseekV32|GlmMoeDsa)/.test(m.architecture) && m.kv === 'bfloat16').map((m) => ({ card, m })));
-    expect(new Set(seen.map(({ card }) => card.system)).size).toBe(4);
-    for (const { card, m } of seen) {
-      const gpu = { bandwidthGBs: card.rates.bandwidth / 1e9, tflops: { bf16: card.rates.bf16 / 1e12, fp8: card.rates.fp8 / 1e12, fp4: card.rates.fp4 / 1e12 } };
-      const search = cost(s, 1, 'bfloat16', card, gpu).look[0]!;
-      expect(search.write / (m.write[6]! + 64 * m.write[7]!), `${card.system} ${m.architecture}`).toBeCloseTo(1, 0.8);
-      expect(Math.abs(search.read / (m.read[7]! + 64 * m.read[8]!) - 1), `${card.system} ${m.architecture}`).toBeLessThan(0.2);
+    const searchOn = (card: CardKernels) => cost(s, 1, 'bfloat16', card, { bandwidthGBs: card.rates.bandwidth / 1e9, tflops: { bf16: card.rates.bf16 / 1e12, fp8: card.rates.fp8 / 1e12, fp4: card.rates.fp4 / 1e12 } }).look[0]!;
+    const layers = (card: CardKernels) => card.modules.filter((m) => /^(DeepseekV32|GlmMoeDsa)/.test(m.architecture) && !m.shares);
+    const seen = all.filter((card) => layers(card).length > 0);
+    expect(seen.length).toBeGreaterThanOrEqual(4);
+    // In bytes at the memory's speed and in operations, as every card has its own.
+    const [bytes, pairs]: [number[], number[]] = [[], []];
+    for (const card of seen) {
+      const search = searchOn(card);
+      const [write, read] = [layers(card).map((m) => m.write[6]! + 32 * m.write[7]!), layers(card).map((m) => m.read[7]! + 32 * m.read[8]!)];
+      for (const [own, measured] of [[search.write, write], [search.read, read]] as const) {
+        expect(measured.filter((us) => us < own * 1.0001).length, card.system).toBeGreaterThanOrEqual(measured.length / 2);
+        expect(measured.filter((us) => us > own * 0.9999).length, card.system).toBeGreaterThanOrEqual(measured.length / 2);
+      }
+      bytes.push(search.write * card.rates.bandwidth);
+      pairs.push(search.read * card.rates.bf16);
+    }
+    const other = system('l40s');
+    expect(layers(other)).toEqual([]);
+    for (const [own, on] of [[searchOn(other).write * other.rates.bandwidth, bytes], [searchOn(other).read * other.rates.bf16, pairs]] as const) {
+      expect(own).toBeGreaterThan(Math.min(...on));
+      expect(own).toBeLessThan(Math.max(...on));
     }
     // Keys summed up for 4 tokens are a quarter of the work; heads of a search are split like those of the attention; keys in BF16 take twice FP8's bytes.
     const search = (index: object, tp = 1, kv: KvFormat = 'bfloat16') => cost({ ...s, kv: { ...s.kv, groups: [{ ...s.kv.groups[0]!, index: index as typeof key }] } }, tp, kv).look[0]!;
@@ -187,8 +201,22 @@ describe('stepCost: attention measured whole', () => {
 
   it('layers that share a search do without the part that grows with the whole conversation (GLM-5.3)', () => {
     const [own, shared] = [{ kvHeads: 1, keyLength: 576, valueLength: 0, index: { heads: 1, size: 128, bytes: 132 }, sparse: true as const }, { kvHeads: 1, keyLength: 576, valueLength: 0, sparse: true as const }];
-    const of = (groups: SpeedShape['kv']['groups']) => cost({ layers: 78, heads: 64, kv: { groups, recurrentLayers: 0, recurrentBytesPerSeq: 0, latent: true }, architectures: ['GlmMoeDsaForCausalLM'], topk: 2048 });
-    const [all, some] = [of([{ layers: 78, ...own }]), of([{ layers: 21, ...own }, { layers: 57, ...shared }])];
+    const of = (groups: SpeedShape['kv']['groups'], card: CardKernels) => cost({ layers: 78, heads: 64, kv: { groups, recurrentLayers: 0, recurrentBytesPerSeq: 0, latent: true }, architectures: ['GlmMoeDsaForCausalLM'], topk: 2048 }, 1, 'bfloat16', card);
+    const [every, few] = [[{ layers: 78, ...own }], [{ layers: 21, ...own }, { layers: 57, ...shared }]];
+    // Measured apart, each kind of layer has its own times.
+    const glm = k.modules.filter((m) => m.architecture === 'GlmMoeDsaForCausalLM');
+    const kind = (shares?: true) => ({ ...k, modules: glm.filter((m) => m.shares === shares) });
+    expect(kind(true).modules.length).toBeGreaterThan(0);
+    const alone = { ...k, modules: kind(true).modules.map(({ shares: _, ...m }) => m) };
+    const [searching, sharing, both] = [of(every, k), of(every, alone), of(few, k)];
+    for (const step of [(c: StepCost) => reading(c, 500, 3000), (c: StepCost) => writing(c, 16, 20_000)]) {
+      expect(step(both)).toBeCloseTo((21 * step(searching) + 57 * step(sharing)) / 78, 6);
+      expect(step(both)).toBeLessThan(step(searching));
+    }
+    // Layers that search were not measured: the model's kernels one by one.
+    expect(of(few, kind(true))).toEqual(of(few, { ...k, modules: [] }));
+    // Only those that search were: the search is left out of the rest.
+    const [all, some] = [of(every, kind()), of(few, kind())];
     const whole = (c: StepCost) => c.look.find((l) => l.window === null)!;
     expect(whole(some).write / whole(all).write).toBeCloseTo(21 / 78, 9);
     expect(whole(some).read / whole(all).read).toBeCloseTo(21 / 78, 9);

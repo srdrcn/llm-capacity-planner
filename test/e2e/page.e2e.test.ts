@@ -21,7 +21,7 @@ const SUGGESTED: Suggestions = { source: 'ModelScope', readAt: '2026-12-28T06:00
 const STATUS: Status = {
   models: ['ModelScope', 'Hugging Face'],
   cards: { count: 32, readAt: '2026-12-28T06:00:00Z' },
-  kernels: { version: '0.12.0', published: '2026-09-18' },
+  kernels: { engine: '0.24.0', published: '2026-09-18' },
   accuracy: [{ site: 'A site', page: 'https://example.com/', on: '2026-12-28', runs: 416, models: 3, cards: 4, typical: 0.081, wide: 0.146, ratio: 0.958 }],
   engine: { checked: '0.31.0', checkedOn: '2026-10-15', latest: '0.36.0' },
 };

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import accuracy from '../../data/accuracy.json';
-import { PACKAGE_URL, readKernels, type Kernels } from '../../src/kernels/package';
+import { listUrl, PIN_URL, readKernels, type Kernels } from '../../src/kernels/package';
 import { computed, FASTGPU, SPHERON, type Run, type SiteMiss } from '../../src/web/check';
 import { ENGINE_URL, kindsUrl, liveData, refreshed, type Live } from '../../src/web/live';
 import { hubOf, readModel, type ReadModel } from '../../src/web/model';
@@ -8,7 +8,7 @@ import { RECIPES } from '../../src/web/recipe';
 import type { ModelSource } from '../../src/web/sources';
 import { qwenRepo } from '../cli/fixtures';
 import { cardNamed, KERNELS, outside, sourceOf, type Page } from '../helpers/live';
-import { B200, b200Files, pypi, WHEEL_URL } from '../helpers/wheel';
+import { aisim, B200, b200Files, revisionOf } from '../helpers/dataset';
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -104,13 +104,14 @@ describe('upkeep', () => {
   const Q = 'Qwen/Qwen3-8B';
   const csv = 'https://huggingface.co/datasets/fastgpu/llm-serving-gpu-benchmarks/resolve/main/llm-serving-gpu-benchmarks.csv';
   const hub = sourceOf({ [Q]: qwenRepo() });
-  /** A package in which the H100 is measured as the B200 is. */
-  const release = (version: string) => pypi({ 'aiconfigurator_core/systems/h100_sxm.yaml': B200.replaceAll('b200', 'h100').replace('sm_version: 100', 'sm_version: 90'), ...b200Files('0.24.0', 'h100_sxm') }, version);
+  /** A state of the dataset in which the H100 is measured as the B200 is. */
+  const state = (revision: string) => aisim(b200Files('0.24.0', 'h100_sxm'), { h100_sxm: B200.replaceAll('b200', 'h100').replace('sm_version: 100', 'sm_version: 90') }, revision);
+  const [known, next] = [KERNELS.revision, revisionOf('9')];
   let model: ReadModel;
   let faster: Kernels;
   beforeAll(async () => {
     model = await readModel(hubOf(hub, hub.fetch), Q);
-    faster = await readKernels(release('99.0.0'), [cardNamed('H100').gpu]);
+    faster = await readKernels(outside(state(next)), [cardNamed('H100').gpu]);
   });
 
   /** FastGPU's table, with the times these measurements would give multiplied by `by`. */
@@ -126,7 +127,6 @@ describe('upkeep', () => {
     now = Date.parse('2027-01-05T10:00:00Z');
     return liveData(outside(pages, seen), sources, (s) => s.fetch, () => now);
   };
-  const site = (get: typeof fetch): Record<string, Page> => ({ [PACKAGE_URL]: (init) => get(PACKAGE_URL, init), [WHEEL_URL]: (init) => get(WHEEL_URL, init) });
   /** Works until nothing is due; how many pieces it took. */
   const work = async (live: Live) => {
     let steps = 0;
@@ -144,8 +144,8 @@ describe('upkeep', () => {
   });
 
   it('compares itself with the published runs once a day, a small piece at a time', async () => {
-    const live = start({ ...site(release(KERNELS.version)), [csv]: measured(KERNELS, 1.25) });
-    // Is there a newer release; the runs of the one model; the record.
+    const live = start({ ...state(known), [csv]: measured(KERNELS, 1.25) });
+    // Are there newer measurements; the runs of the one model; the record.
     expect(await work(live)).toBe(3);
     expect(live.kernels()).toBe(KERNELS);
     // A fifth below the measured times. The sites that did not answer keep their last result, with its date.
@@ -159,12 +159,12 @@ describe('upkeep', () => {
   });
 
   it('newer measurements are used when they do no worse on measured servers', async () => {
-    const live = start({ ...site(release('99.0.0')), [csv]: measured(faster) });
+    const live = start({ ...state(next), [csv]: measured(faster) });
     await live.upkeep();
     // Not before they were tried.
     expect(live.kernels()).toBe(KERNELS);
     expect(await work(live)).toBe(2);
-    expect(live.kernels()).toMatchObject({ version: '99.0.0', published: '2027-01-02' });
+    expect(live.kernels()).toMatchObject({ engine: '0.24.0', revision: next, published: '2027-01-02' });
     // Its cards come first; one it no longer measures keeps what was known.
     expect(live.kernels().cards[0]).toEqual(faster.cards[0]);
     expect(live.kernels().cards.map((c) => c.system).sort()).toEqual(KERNELS.cards.map((c) => c.system).sort());
@@ -172,22 +172,32 @@ describe('upkeep', () => {
     // Used from then on: nothing newer the next day.
     now += DAY;
     expect(await work(live)).toBe(3);
-    expect(live.kernels().version).toBe('99.0.0');
+    expect(live.kernels().revision).toBe(next);
   });
 
   it('newer measurements that do worse there, or could not be tried, are left alone', async () => {
-    const worse = start({ ...site(release('99.0.0')), [csv]: measured(KERNELS) });
+    const lists = (seen: string[]) => seen.filter((u) => u === listUrl(next)).length;
+    const seen: string[] = [];
+    const worse = start({ ...state(next), [csv]: measured(KERNELS) }, [hub], seen);
     await work(worse);
     expect(worse.kernels()).toBe(KERNELS);
     expect(fast(worse)).toMatchObject({ typical: 0, ratio: 1 });
-    const untried = start(site(release('99.0.0')));
+    // What did worse is not read again the next day; what could not be tried is.
+    now += DAY;
+    await work(worse);
+    expect(lists(seen)).toBe(1);
+    const again: string[] = [];
+    const untried = start(state(next), [hub], again);
     await work(untried);
     expect(untried.kernels()).toBe(KERNELS);
     expect(untried.accuracy()).toEqual(accuracy);
+    now += DAY;
+    await work(untried);
+    expect(lists(again)).toBe(2);
   });
 
   it('a site that is down is asked again the next day; meanwhile the comparison is made', async () => {
-    const live = start({ [PACKAGE_URL]: new Error('no route'), [csv]: measured(KERNELS) });
+    const live = start({ [PIN_URL]: new Error('no route'), [csv]: measured(KERNELS) });
     await expect(live.upkeep()).rejects.toThrow('no route');
     expect(await work(live)).toBe(2);
     expect(fast(live).on).toBe('2027-01-05');
@@ -195,7 +205,7 @@ describe('upkeep', () => {
 
   it('reads the models from the first site that has them', async () => {
     const cut = sourceOf({}, { locate: () => Promise.reject(new Error('no route')) });
-    const pages = { ...site(release(KERNELS.version)), [csv]: measured(KERNELS), [SPHERON.page]: new Error('no route') };
+    const pages = { ...state(known), [csv]: measured(KERNELS), [SPHERON.page]: new Error('no route') };
     const live = start(pages, [cut, sourceOf({}), hub]);
     await work(live);
     expect(fast(live)).toMatchObject({ on: '2027-01-05', runs: 4 });

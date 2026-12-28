@@ -1,13 +1,13 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import accuracy from '../../data/accuracy.json';
-import { PACKAGE_URL } from '../../src/kernels/package';
+import { PIN_URL } from '../../src/kernels/package';
 import { ENGINE_URL } from '../../src/web/live';
 import type { ModelAnswer } from '../../src/web/model';
 import { service, type ServiceDeps } from '../../src/web/service';
 import { fakeHub, HUB, qwenRepo } from '../cli/fixtures';
 import { tempFolder } from '../helpers/catalog';
+import { aisim } from '../helpers/dataset';
 import { KERNELS, outside } from '../helpers/live';
-import { pypi, WHEEL_URL } from '../helpers/wheel';
 
 const tmp = tempFolder('service-');
 afterAll(tmp.cleanup);
@@ -25,7 +25,7 @@ let atOnce: { now: number; most: number };
 const get = (async (input: string, init?: RequestInit) => {
   const url = String(input);
   if (down?.test(url)) throw new Error('no route');
-  if (!url.startsWith(HUB)) return outside({ [PACKAGE_URL]: (i) => pypi({}, KERNELS.version)(PACKAGE_URL, i), [WHEEL_URL]: new Error('nobody needs it') }, asked)(input, init);
+  if (!url.startsWith(HUB)) return outside(aisim({}, {}, KERNELS.revision), asked)(input, init);
   asked.push(url);
   atOnce.most = Math.max(atOnce.most, ++atOnce.now);
   await hold;
@@ -56,7 +56,7 @@ describe('service', () => {
     const cards = (await s.answer('GET', '/api/gpus')).body as unknown[];
     expect(cards.length).toBeGreaterThan(5);
     const answer = await s.answer('GET', model(` ${Q} `));
-    expect(answer).toMatchObject({ status: 200, body: { model: { id: Q, listed: { version: '9.9.9', known: true } }, kernels: { version: KERNELS.version } } });
+    expect(answer).toMatchObject({ status: 200, body: { model: { id: Q, listed: { version: '9.9.9', known: true } }, kernels: { engine: KERNELS.engine } } });
     expect((answer.body as ModelAnswer).cards).toHaveLength(cards.length);
     expect(await s.answer('POST', '/api/plan', plan())).toMatchObject({ status: 200, body: { model: { repo: Q } } });
     expect(await s.answer('GET', '/api/status')).toEqual({
@@ -65,7 +65,7 @@ describe('service', () => {
         version: __CLI_VERSION__,
         models: ['Hugging Face'],
         cards: { count: cards.length, readAt: '2026-12-27T00:00:00.000Z' },
-        kernels: { version: KERNELS.version, published: KERNELS.published },
+        kernels: { engine: KERNELS.engine, published: KERNELS.published },
         accuracy,
         engine: { checked: expect.any(String) as string, checkedOn: expect.any(String) as string, latest: '9.9.9' },
       },
@@ -162,7 +162,7 @@ describe('readAhead', () => {
 });
 
 describe('upkeep', () => {
-  const looked = () => asked.filter((u) => u === PACKAGE_URL).length;
+  const looked = () => asked.filter((u) => u === PIN_URL).length;
 
   it('is done when nobody has asked anything for a minute, until nothing is due', async () => {
     let now = START;

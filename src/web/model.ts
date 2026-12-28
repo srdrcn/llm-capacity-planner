@@ -97,7 +97,7 @@ export interface CardAnswer {
 export interface ModelAnswer {
   model: ModelInfo;
   /** NVIDIA's measurements the step times come from. */
-  kernels: Pick<Kernels, 'version' | 'published'>;
+  kernels: Pick<Kernels, 'engine' | 'published'>;
   cards: CardAnswer[];
 }
 
@@ -321,8 +321,8 @@ export async function modelAnswer(asked: string, deps: ModelDeps): Promise<Model
         ...(recipe ? { recipe: { page: recipe.page, tried: recipe.tried, ...(recipe.drafts ? { drafts: recipe.drafts } : {}), ...(recipe.updated ? { updated: recipe.updated } : {}), ...(recipe.from ? { from: recipe.from } : {}) } } : {}),
         ...(lighter.length > 0 ? { lighter } : {}),
       };
-      const { version, published, cards } = deps.kernels;
-      return { ok: true, answer: { model, kernels: { version, published }, cards: deps.cards.map((c) => cardAnswer(c, m, weights, cards, recipe, filesFor)) } };
+      const { engine, published, cards } = deps.kernels;
+      return { ok: true, answer: { model, kernels: { engine, published }, cards: deps.cards.map((c) => cardAnswer(c, m, weights, cards, recipe, filesFor)) } };
     } catch (e) {
       failures.push({ problem: (e instanceof AppError && PROBLEMS[e.code]) || 'unreadable', detail: `${source.name}: ${errorMessage(e)}` });
     }

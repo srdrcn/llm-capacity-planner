@@ -360,8 +360,8 @@ field by field in the file):
 
 ## Times of single operations
 
-`data/kernels.json` holds coefficients fitted to the measurements NVIDIA publishes with AIConfigurator (Apache-2.0,
-<https://github.com/ai-dynamo/aiconfigurator>, package `aiconfigurator-core`; [licenses/apache-2.0.txt](licenses/apache-2.0.txt)).
+`data/kernels.json` holds coefficients fitted to the measurements NVIDIA publishes for AISim (Apache-2.0,
+<https://github.com/ai-dynamo/aisimulate>, dataset `ai-dynamo/aisim-data`; [licenses/apache-2.0.txt](licenses/apache-2.0.txt)).
 None of its tables and none of its code is kept here.
 
 ## Servers measured by others

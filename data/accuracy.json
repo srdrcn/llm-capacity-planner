@@ -6,9 +6,9 @@
     "runs": 416,
     "models": 3,
     "cards": 4,
-    "typical": 0.081,
-    "wide": 0.146,
-    "ratio": 0.958
+    "typical": 0.08,
+    "wide": 0.151,
+    "ratio": 0.947
   },
   {
     "site": "Spheron",
@@ -17,9 +17,9 @@
     "runs": 146,
     "models": 9,
     "cards": 9,
-    "typical": 0.093,
-    "wide": 0.209,
-    "ratio": 1.032
+    "typical": 0.109,
+    "wide": 0.185,
+    "ratio": 0.988
   },
   {
     "site": "FastGPU",
@@ -28,8 +28,8 @@
     "runs": 88,
     "models": 6,
     "cards": 5,
-    "typical": 0.142,
-    "wide": 0.283,
-    "ratio": 0.944
+    "typical": 0.138,
+    "wide": 0.27,
+    "ratio": 0.964
   }
 ]

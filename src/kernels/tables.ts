@@ -36,6 +36,8 @@ export interface Module {
   weights: string;
   /** Tokens an entry of its cache stands for (DeepSeek V4), when it compresses them. */
   ratio?: number;
+  /** Reads what the search of the layer before it found (GLM-5.2 and later), without one of its own. */
+  shares?: true;
   write: number[];
   read: number[];
 }
@@ -178,7 +180,8 @@ function fitted(t: Table, terms: number, label: (row: number) => string | undefi
     else groups.set(key, [i]);
   }
   const out = new Map<string, number[]>();
-  for (const [key, all] of groups) {
+  // The one measured on the most sizes first: it is the engine's own choice, the others fill its gaps.
+  for (const [key, all] of [...groups].sort((a, b) => b[1].length - a[1].length)) {
     const rows: Rows = { terms, x: [], time: [] };
     for (const i of all) {
       const x = taken(i, PLENTY / all.length) ? of(i) : undefined;
@@ -279,12 +282,12 @@ export function fitReduce(t: Table): CardKernels['reduce'] {
 
 /** One of the two halves of an attention module's measurements. */
 export function fitModule(t: Table, writing: boolean): Map<string, number[]> {
-  const [arch, kv, weights, source] = [t.text('architecture'), t.text('kv_cache_dtype'), t.text('gemm_type'), t.text('kernel_source')];
+  const [arch, kv, weights, source, op] = [t.text('architecture'), t.text('kv_cache_dtype'), t.text('gemm_type'), t.text('kernel_source'), t.text('op_name')];
   const [b, isl, step, heads, tp, ratio, latency] = [t.number('batch_size'), t.number('isl'), t.number('step'), t.number('num_heads'), t.number('tp_size'), t.number('compress_ratio'), t.number('latency')];
   return fitted(
     t,
     writing ? 8 : 9,
-    (i) => ((t.has('tp_size') && tp(i) !== 1) || latency(i) > 2000 ? undefined : [arch(i), kv(i), weights(i), ratio(i), source(i)].join('|')),
+    (i) => ((t.has('tp_size') && tp(i) !== 1) || latency(i) > 2000 ? undefined : [arch(i), kv(i), weights(i), ratio(i), op(i).endsWith('_skip_indexer') ? 'shares' : '', source(i)].join('|')),
     (i) => {
       if (writing) return b(i) <= 512 ? moduleWriteTerms(heads(i), b(i), step(i) + isl(i)) : undefined;
       const n = b(i) * isl(i);
@@ -308,8 +311,8 @@ export function joinModule(kind: string, write: Map<string, number[]>, read: Map
   const reads = fastest(read, moduleReadTerms(32, 1, 2048, 1024));
   return [...fastest(write, moduleWriteTerms(32, 64, 2048))].flatMap(([key, w]) => {
     const r = reads.get(key);
-    const [architecture, kv, weights, ratio] = key.split('|') as [string, string, string, string];
-    return r ? [{ architecture, kind, kv, weights, ...(Number(ratio) > 0 ? { ratio: Number(ratio) } : {}), write: w, read: r }] : [];
+    const [architecture, kv, weights, ratio, shares] = key.split('|') as [string, string, string, string, string];
+    return r ? [{ architecture, kind, kv, weights, ...(Number(ratio) > 0 ? { ratio: Number(ratio) } : {}), ...(shares ? { shares: true as const } : {}), write: w, read: r }] : [];
   });
 }
 

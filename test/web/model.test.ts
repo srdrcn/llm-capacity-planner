@@ -43,7 +43,7 @@ describe('modelAnswer', () => {
       listed: { version: '0.36.0', known: true },
       compatChecked: false,
     });
-    expect(a.kernels).toEqual({ version: KERNELS.version, published: KERNELS.published });
+    expect(a.kernels).toEqual({ engine: KERNELS.engine, published: KERNELS.published });
     expect(a.cards.map((c) => c.name)).toEqual(CARDS.map((c) => c.gpu.name));
 
     const h100 = on(a, 'H100');

@@ -341,7 +341,7 @@ export function reasonsOf(s: State, v: View, a: ModelAnswer, shown: Shown & { se
       title: s.pace ? 'Kendi ölçümünüz' : 'Neden pay bırakıyoruz',
       text: s.pace
         ? `Bir adımın süresi, kendi kartınızda ölçtüğünüz gibi hesabın ${num(s.pace, 2)} katı alındı. Bu yüzden yalnızca ${percent(v.slower - 1)} pay bırakılıyor.`
-        : `Süreler, NVIDIA’nın kendi kartlarında ölçüp yayımladığı tablolardan geliyor (${a.kernels.version}, ${day(a.kernels.published)}). Gerçek sunucular bazen daha yavaş olur. “Rahat” demek için her adımı ${percent(SLOWER - 1)} uzun, belleği en dar hâliyle sayıyoruz; hesabın hiç görmediği ölçümlerde güncel sunucuların yaklaşık beşte dördü bu payın içinde kaldı.`,
+        : `Süreler, NVIDIA’nın kendi kartlarında ölçüp yayımladığı tablolardan geliyor (vLLM ${a.kernels.engine}, ${day(a.kernels.published)}). Gerçek sunucular bazen daha yavaş olur. “Rahat” demek için her adımı ${percent(SLOWER - 1)} uzun, belleği en dar hâliyle sayıyoruz; hesabın hiç görmediği ölçümlerde güncel sunucuların yaklaşık beşte dördü bu payın içinde kaldı.`,
     },
   ];
 }

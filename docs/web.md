@@ -48,15 +48,15 @@ command line). When a source does not answer, the page says what is missing.
 | Bandwidth, TFLOPS, NVLink | [Epoch AI](https://epoch.ai/data/machine-learning-hardware) | CC BY 4.0 | daily | cards Wikipedia lacks are not offered |
 | Bandwidth of workstation and consumer cards | [Wikipedia](https://en.wikipedia.org/wiki/List_of_Nvidia_graphics_processing_units) | CC BY-SA 4.0 | daily | those cards are not offered |
 | Rents | [GetDeploying](https://getdeploying.com/dataset/gpu-prices) | CC BY 4.0 | daily | no rents |
-| Time of single operations | [NVIDIA AIConfigurator](https://github.com/ai-dynamo/aiconfigurator), the `aiconfigurator-core` package on PyPI | Apache-2.0 | daily | the ones it was built with |
+| Time of single operations | [NVIDIA AISim](https://github.com/ai-dynamo/aisimulate), its dataset [`ai-dynamo/aisim-data`](https://huggingface.co/datasets/ai-dynamo/aisim-data) at the revision AISim works with | Apache-2.0 | daily | the ones it was built with |
 | Latest vLLM and the models it lists | [PyPI](https://pypi.org/project/vllm/), vLLM's `registry.py` at that release | Apache-2.0 | daily | the page says it could not look |
 | What vLLM's team ran and how | [vLLM recipes](https://recipes.vllm.ai) | Apache-2.0 | list daily, a recipe with each model | the compatibility matrix alone |
 | Servers other people measured | [InferenceX](https://inferencex.semianalysis.com/), [Spheron](https://www.spheron.network/tools/llm-benchmarks/), [FastGPU](https://fastgpu.co/llm-tokens-per-second) (CC BY 4.0) | compared with, never learned from | daily | the last comparison, with its date |
 
 Two files are the calculation itself and its record, not facts about a card or a model: `data/kernels.json` (the
 coefficients of section 4, dated) and `data/accuracy.json` (section 7). The service starts with them because reading and
-fitting the tables takes a small server a while. A newer AIConfigurator release is read in quiet moments, tried on the
-measured servers, and used only if it does no worse there.
+fitting the tables takes a small server a while. When AISim moves to newer measurements they are read in quiet moments,
+tried on the measured servers, and used only if they do no worse there.
 
 Text from outside never reaches the page as markup, and a recipe's words reach the start command only through a list of
 known settings with plain values (`src/web/recipe.ts`): people paste that command into a shell.
@@ -96,10 +96,13 @@ measured ones stay sensible. For one model on one card the sum condenses to a ha
 
 - A card that was not measured takes the times of one of its generation, scaled by its own bandwidth and compute.
 - Attention that searches (DeepSeek V3.2/V4, GLM-5, Hy4, Qwen4, MiniMax M3) scores all earlier search keys with a few
-  small heads and reads only what it found. NVIDIA measured such layers whole on some cards; where it did not, the search
-  costs 1.42 times its keys' bytes ÷ bandwidth for writing and 297 operations a pair and key value for reading. Both come
-  from those whole layers on four cards (writing within 8 %, reading within 20 %). Layers that share the search of the
-  layer before them (GLM-5.2, 5.3, 5.4, Hy4) do without it.
+  small heads and reads only what it found. NVIDIA measured such layers of some models whole. For the other models the
+  search costs what it does in the whole layers measured on that card (the middle one), and on a card without any (A100,
+  L40S) 1.44 times its keys' bytes ÷ bandwidth for writing and 152 operations a pair and key value for reading, the middle
+  of the five cards that have them. Layers that read what the layer before them found (GLM-5.2, 5.3, 5.4, Hy4) do without
+  a search; NVIDIA measures those of GLM apart.
+- Small operations between the kernels (norms, copies) are not measured. They count 4 µs each, the round number that
+  leaves the 195 current-version runs of section 7 neither faster nor slower than computed.
 - vLLM's own time outside the card is at least 25 µs a request and step.
 - Not counted: guessing words ahead (speculative decoding). In 775 pairs of InferenceX runs with and without it, words
   came 1.9 to 2.1 times as fast for one request, 1.2 to 1.55 times for 64 at once and 1.0 to 1.4 times for 256. The page
@@ -175,33 +178,39 @@ were split by model into an open and a closed half before the first look.
 | --- | --- | --- | --- | --- |
 | Closed half, vLLM 0.24 and later, first look | 118 | 23 | **26 %** | 33 % |
 | the same after two reading mistakes it revealed were corrected | 106 | 21 | 16 % | 21 % |
-| DeepSeek-V4-Pro (InferenceX), never looked at before | 66 | 1 | 9 % | 15 % |
-| All 709 runs with today's code: vLLM 0.24 and later | 195 | 39 | 14 % | 20 % |
-| … every version from 0.15 on | 709 | 162 | 19 % | 24 % |
+| DeepSeek-V4-Pro (InferenceX), first look (15 % and 19 % with today's code) | 66 | 1 | 9 % | 15 % |
+| All 709 runs with today's code: vLLM 0.24 and later | 195 | 39 | 14 % | 19 % |
+| … every version from 0.15 on | 709 | 162 | 20 % | 24 % |
 
-The first line is the honest one for a model nobody checked; the second is no longer unseen data. Older engines are slower
-than computed (0.80 times for 0.15 to 0.23), because the measurements of single operations are of vLLM 0.24.
+The first line is the honest one for a model nobody checked; the second is no longer unseen data. The three first looks
+were made with the measurements of vLLM 0.24; today's are of 0.32. Older engines are slower than computed (0.80 times for
+0.15 to 0.23), because the engine has become faster since.
+
+**What the newer measurements changed.** On InferenceX runs since May 2026 the typical error fell from 11 to 9 %, for
+GLM-5.3 the mean from 44 to 28 %. On runs of older engines it rose (all 1,854: 9 to 10 %), and for DeepSeek-V4-Pro.
 
 **Known sets**, which the page compares itself with every day (`data/accuracy.json`): InferenceX 416 runs, typical 8 %;
-Spheron 146 runs, 9 %; FastGPU 88 runs, 14 %. Eight runs in ten are within 15, 21 and 28 %. On the 1,854 InferenceX runs
-the first version of the page had a typical error of 22 % (mean 36 %) with its learned values; this one has 9 % (13 %).
+Spheron 146 runs, 11 %; FastGPU 88 runs, 14 %. Eight runs in ten are within 15, 19 and 27 %. On the 1,854 InferenceX runs
+the first version of the page had a typical error of 22 % (mean 36 %) with its learned values; this one has 10 % (14 %).
 
-**The 30 % margin** covers 78.5 % of the 195 current-version runs above and 93.7 % of the 1,854 InferenceX ones.
+**The 30 % margin** covers 79.5 % of the 195 current-version runs above and 92.0 % of the 1,854 InferenceX ones.
 
 **A check by vLLM's own team.** Their recipe for GLM-5.4 gives measurements on 8 × H200 that were read after the
-calculation was done: 16.3 ms computed against 17.0 measured for one request, 22.6 against 23.0 for 8, 52.2 against 44.5
-for 64. The first word is less good (0.52 s against 0.70 for 8 requests, 0.83 against 1.75 for 64).
+calculation was done: 15.5 ms computed against 17.0 measured for one request, 22.0 against 23.0 for 8, 51.5 against 44.5
+for 64 (16.3, 22.6 and 52.2 at the first look). The first word is less good (0.45 s against 0.70 for 8 requests, 0.73
+against 1.75 for 64).
 
 **Known misses.**
 
-- The first word: typically 37 % off, 53 % in the mean, on the 1,854 InferenceX runs. The page uses it only as a limit of
+- The first word: typically 40 % off, 41 % in the mean, on the 1,854 InferenceX runs. The page uses it only as a limit of
   seconds.
-- Qwen4 with 256 requests at once is 1.3 times (H100) to 1.5 times (RTX PRO 6000) slower than computed.
-- GLM-5.2 and 5.3 on the newest vLLM are up to 1.9 times faster than computed under heavy load, hybrid models with one
+- Qwen4 with 256 requests at once is 1.4 times slower than computed (H100 and RTX PRO 6000).
+- GLM-5.3 is up to 1.6 times faster than computed under heavy load, hybrid models with one
   request 15 to 25 % faster: the page asks for more cards than needed there.
 - Special builds of vLLM for models no release has yet: a third of their runs were slower than the margin allows, a few
-  three to 4.5 times slower than computed (Mistral Large 4, Hy4-flash, Qwen3.8-2.4T). The page says so where a model needs
-  one. Ling 2.6 and Ring 2.6 were 2.3 times slower on a release (0.25), too.
+  three to five times slower than computed (Mistral Large 4, Hy4-flash, Qwen3.8-2.4T). The page says so where a model needs
+  one. Ling 2.6 and Ring 2.6 (vLLM 0.25), DeepSeek-V4-Flash-0731 (0.26) and V4-Pro-0813 (0.27) were twice as slow on a
+  release, too.
 - One model split over several servers is not offered.
 
 ## 8. Prices
@@ -238,8 +247,8 @@ for 64. The first word is less good (0.52 s against 0.70 for 8 requests, 0.83 ag
 | Tried | Why not |
 | --- | --- |
 | Learning corrections from public measurements, in two ways | no better on models left out: 9.0 to 9.1 % became 9.7 to 12.0 % |
-| The first version's speed formula with values fitted to Spheron's runs | 22 % typical error on the wide set, 9 % now |
-| AIConfigurator's own answers | mean error 36 %, median 19 % on the same servers; its tables of single operations are what is used here |
+| The first version's speed formula with values fitted to Spheron's runs | 22 % typical error on the wide set, 10 % now |
+| Showing the answers of NVIDIA's own simulators | Python programs that would have to run beside the page. [NVIDIA's comparison](https://ai-dynamo.org/aisim/e2e-accuracy/) of September 2026 gives them a mean error of 29 % (AISim) and 32 % (AIConfigurator) for the time of a word, on another choice of runs than the ones above: it does not say which calculation is better. Their tables of single operations are what is used here |
 | Shop prices worked out from rents | 40 to 80 % too high for B200 and B300 |
 | Card data and prices of GPU Poet, HardwareDealsCo, Artificial Analysis, dbgpu; SkyPilot's catalogue | terms that forbid copying, or no licence |
 | NVIDIA's marketplace | refuses automated reading |
@@ -248,7 +257,7 @@ for 64. The first word is less good (0.52 s against 0.70 for 8 requests, 0.83 ag
 
 | Project | Licence | What was taken |
 | --- | --- | --- |
-| [NVIDIA AIConfigurator](https://github.com/ai-dynamo/aiconfigurator) | Apache-2.0 | the measured times of single operations (section 4); no code |
+| [NVIDIA AISim](https://github.com/ai-dynamo/aisimulate), before it [AIConfigurator](https://github.com/ai-dynamo/aiconfigurator) | Apache-2.0 | the measured times of single operations (section 4); no code |
 | [vLLM](https://github.com/vllm-project/vllm) and its [recipes](https://recipes.vllm.ai) | Apache-2.0 | the rules of memory, blocks and formats, read from the code and written anew; recipes, live |
 | [FlashInfer](https://github.com/flashinfer-ai/flashinfer) | Apache-2.0 | which attention formats run on which chip (reading its code) |
 | [InferenceX](https://github.com/SemiAnalysisAI/InferenceX) | code Apache-2.0; its results have no licence | comparison only; nothing of its results is kept but our error |
